@@ -1,5 +1,5 @@
-#ifndef KERNEL_MATH_H
-#define KERNEL_MATH_H
+#ifndef SHARED_MATH_H
+#define SHARED_MATH_H
 
 #include "types.h"
 
@@ -202,4 +202,4 @@ static inline bool fuzzy_compare_f64(const float64_t _a, const float64_t _b, con
 		float64_t: fuzzy_compare_f64,					\
 	)((_num1), (_num2), (_abs_eps), (_rel_eps))
 
-#endif // KERNEL_MATH_H
+#endif // SHARED_MATH_H

@@ -1,5 +1,6 @@
 #include "ata.h"
 #include "arch/i686/arch.h"
+#include "../bus/pci.h"
 #include "lib/log.h"
 #include "lib/string.h"
 #include "ui/console.h"
@@ -83,43 +84,63 @@ static int ata_wait_drq(const uint16_t base_io)
  */
 static uint32_t ata_identify(const uint16_t base_io, const uint16_t ctrl_io, const uint8_t drive_select)
 {
-    UNUSED(ctrl_io, "use ctrl_io for bus master IDE support");
     const char* role = drive_select == ATA_MASTER ? "master" : "slave";
 
-    //select drive
     outb(base_io + ATA_REG_DRIVE, 0xA0 | (drive_select << 4));
-    io_wait();
+    for (int i = 0; i < 4; i++)
+    {
+        (void)inb(ctrl_io);
+    }
 
-    //identify send
+    outb(base_io + ATA_REG_SECCOUNT, 0);
+    outb(base_io + ATA_REG_LBA_LO, 0);
+    outb(base_io + ATA_REG_LBA_MID, 0);
+    outb(base_io + ATA_REG_LBA_HI, 0);
+
     outb(base_io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY);
-    io_wait();
-
-    const uint8_t status = inb(base_io + ATA_REG_STATUS);
-    if (status == 0)
+    uint8_t status = 0;
+    uint32_t timeout = ATA_POLL_TIMEOUT;
+    do
     {
-        log_warn_fmt("ATA %s drive not present at I/O 0x%x", role, (uint32_t)base_io);
-        return false;  // No drive
+        status = inb(base_io + ATA_REG_STATUS);
+        if (status == 0 || status == 0xFF)
+        {
+            log_warn_fmt("ATA %s drive not present at I/O 0x%x (status 0x%x)",
+                         role, (uint32_t)base_io, (uint32_t)status);
+            return 0;
+        }
+    }
+    while ((status & ATA_SR_BSY) && --timeout);
+
+    if (status & ATA_SR_BSY)
+    {
+        log_warn_fmt("ATA %s drive at I/O 0x%x busy timeout", role, (uint32_t)base_io);
+        return 0;
     }
 
-    if (ata_wait_bsy(base_io) != 0)
+    const uint8_t signature_mid = inb(base_io + ATA_REG_LBA_MID);
+    const uint8_t signature_high = inb(base_io + ATA_REG_LBA_HI);
+    if (signature_mid != 0 || signature_high != 0)
     {
-        log_warn_fmt("ATA %s drive at I/O 0x%x busy timeout",  role, (uint32_t)base_io);
-        return false;
+        log_warn_fmt("ATA %s drive at I/O 0x%x is not ATA (signature 0x%x/0x%x)",
+                     role, (uint32_t)base_io, (uint32_t)signature_mid, (uint32_t)signature_high);
+        return 0;
     }
 
-    if (inb(base_io + ATA_REG_LBA_MID) != 0 || inb(base_io + ATA_REG_LBA_HI) != 0)
+    if (status & (ATA_SR_ERR | ATA_SR_DF))
     {
-        log_warn_fmt("ATA %s drive at I/O 0x%x is not ATA device",  role, (uint32_t)base_io);
-        return false;
+        log_warn_fmt("ATA %s drive IDENTIFY failed at I/O 0x%x (status 0x%x error 0x%x)",
+                     role, (uint32_t)base_io, (uint32_t)status,
+                     (uint32_t)inb(base_io + ATA_REG_ERROR));
+        return 0;
     }
 
     if (ata_wait_drq(base_io) != 0)
     {
-        log_warn_fmt("ATA %s drive at I/O 0x%x error waiting for DRQ", role, (uint32_t)base_io);
-        return false;
+        log_warn_fmt("ATA %s drive at I/O 0x%x error waiting for IDENTIFY data", role, (uint32_t)base_io);
+        return 0;
     }
 
-    // Read identification 512 bytes
     uint16_t identify_data[256];
     for (int i = 0; i < 256; i++)
     {
@@ -137,6 +158,36 @@ int ata_init(void)
     log_info("Initializing ATA driver");
 
     memset(drives, 0, sizeof(drives));
+
+    struct pci_device* ide_controller =
+        pci_find_device_by_class(PCI_CLASS_MASS_STORAGE, PCI_SUBCLASS_IDE);
+    if (ide_controller)
+    {
+        const uint16_t command = pci_config_read_word(ide_controller->bus,
+                                                       ide_controller->device,
+                                                       ide_controller->function,
+                                                       PCI_REG_COMMAND);
+        if (!(ide_controller->prog_if & 0x05))
+        {
+            pci_config_write_word(ide_controller->bus, ide_controller->device,
+                                  ide_controller->function, PCI_REG_COMMAND,
+                                  (uint16_t)(command | 0x0001));
+            log_info_fmt("Enabled I/O decoding for IDE controller %d:%d.%d (ProgIF 0x%x)",
+                         ide_controller->bus, ide_controller->device,
+                         ide_controller->function, ide_controller->prog_if);
+        }
+        else
+        {
+            log_warn_fmt("IDE controller %d:%d.%d uses native channel mode (ProgIF 0x%x); "
+                         "legacy ATA ports may not address every channel",
+                         ide_controller->bus, ide_controller->device,
+                         ide_controller->function, ide_controller->prog_if);
+        }
+    }
+    else
+    {
+        log_warn("No PCI IDE controller found; probing legacy ATA ports");
+    }
 
     drives[0].base_io = ATA_PRIMARY_IO;
     drives[0].ctrl_io = ATA_PRIMARY_CTRL;

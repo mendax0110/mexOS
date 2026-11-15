@@ -118,6 +118,15 @@ static void pci_check_function(const uint8_t bus, const uint8_t device, const ui
     log_info_fmt("%d:%d.%d - Vendor: 0x%x Device: 0x%x Class: 0x%x Sub: 0x%x",
                  bus, device, function, vendor_id, dev->device_id,
                  dev->class_code, dev->subclass);
+    log_info_fmt("  ProgIF: 0x%x Revision: 0x%x IRQ line/pin: %d/0x%x",
+                 dev->prog_if, dev->revision, dev->interrupt_line, dev->interrupt_pin);
+
+    if (dev->class_code == PCI_CLASS_MASS_STORAGE)
+    {
+        log_info_fmt("  BAR0: 0x%x BAR1: 0x%x", dev->bar[0], dev->bar[1]);
+        log_info_fmt("  BAR2: 0x%x BAR3: 0x%x", dev->bar[2], dev->bar[3]);
+        log_info_fmt("  BAR4: 0x%x BAR5: 0x%x", dev->bar[4], dev->bar[5]);
+    }
 }
 
 static void pci_check_device(const uint8_t bus, const uint8_t device)

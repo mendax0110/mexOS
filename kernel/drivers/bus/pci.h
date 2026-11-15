@@ -47,6 +47,8 @@
 #define PCI_CLASS_PROCESSOR 0x0B
 #define PCI_CLASS_SERIAL_BUS 0x0C
 
+#define PCI_SUBCLASS_IDE 0x01
+
 #define PCI_BAR_TYPE_MEMORY 0
 #define PCI_BAR_TYPE_IO 1
 
@@ -178,4 +180,3 @@ void pci_enable_bus_mastering(struct pci_device* dev);
 void pci_list_devices(void);
 
 #endif // KERNEL_PCI_H
-

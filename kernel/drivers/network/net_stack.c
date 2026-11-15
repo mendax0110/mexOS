@@ -5,6 +5,7 @@
 
 static net_stack_t g_stack;
 static net_stack_config_t g_config;
+static net_stack_debug_stats_t g_debug_stats;
 
 static const uint8_t BROADCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
@@ -83,9 +84,14 @@ struct net_stack_config net_stack_get_config(void)
     return g_config;
 }
 
+net_stack_debug_stats_t net_stack_get_debug_stats(void)
+{
+    return g_debug_stats;
+}
+
 uint16_t net_checksum(const void* data, size_t length)
 {
-    const uint8_t* bytes = (const uint8_t*)data;
+    const uint8_t* bytes = data;
     uint32_t sum = 0;
 
     while (length > 1)
@@ -113,6 +119,7 @@ void net_stack_init(const net_packet_handler handler)
 {
     memset(&g_stack, 0, sizeof(g_stack));
     memset(&g_config, 0, sizeof(g_config));
+    memset(&g_debug_stats, 0, sizeof(g_debug_stats));
     g_stack.handler = handler;
     log_info("Network stack initialized");
 }
@@ -186,9 +193,16 @@ static void net_stack_handle_arp(const arp_packet_t* arp)
 
     const uint16_t opcode = net_ntohs(arp->opcode);
     const uint32_t target_ip = net_ntohl(arp->target_ip);
+    if (opcode == ARP_OPCODE_REQUEST)
+    {
+        g_debug_stats.arp_requests++;
+        g_debug_stats.last_arp_sender_ip = net_ntohl(arp->sender_ip);
+        g_debug_stats.last_arp_target_ip = target_ip;
+    }
 
     if (opcode == ARP_OPCODE_REQUEST && g_config.ip_address != 0 && target_ip == g_config.ip_address)
     {
+        g_debug_stats.arp_requests_for_us++;
         arp_packet_t reply;
         memset(&reply, 0, sizeof(reply));
 
@@ -202,7 +216,14 @@ static void net_stack_handle_arp(const arp_packet_t* arp)
         memcpy(reply.target_mac, arp->sender_mac, 6);
         reply.target_ip = arp->sender_ip;
 
-        net_stack_send_frame(arp->sender_mac, ETHERTYPE_ARP, (const uint8_t*)&reply, sizeof(reply));
+        if (net_stack_send_frame(arp->sender_mac, ETHERTYPE_ARP, (const uint8_t*)&reply, sizeof(reply)))
+        {
+            g_debug_stats.arp_replies_queued++;
+        }
+        else
+        {
+            g_debug_stats.arp_replies_failed++;
+        }
     }
 }
 
@@ -296,6 +317,7 @@ void net_stack_handle_frame(const uint8_t* data, const size_t length)
         return;
     }
 
+    g_debug_stats.frames_received++;
     const ethernet_frame_t* eth = (const ethernet_frame_t*)data;
     const uint16_t ethertype = net_ntohs(eth->ethertype);
     const size_t payload_length = length - 14;
@@ -304,6 +326,7 @@ void net_stack_handle_frame(const uint8_t* data, const size_t length)
     {
         case ETHERTYPE_ARP:
         {
+            g_debug_stats.arp_frames++;
             if (payload_length >= sizeof(arp_packet_t))
             {
                 net_stack_handle_arp((const arp_packet_t*)eth->payload);

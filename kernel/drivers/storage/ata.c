@@ -159,8 +159,7 @@ int ata_init(void)
 
     memset(drives, 0, sizeof(drives));
 
-    struct pci_device* ide_controller =
-        pci_find_device_by_class(PCI_CLASS_MASS_STORAGE, PCI_SUBCLASS_IDE);
+    const struct pci_device* ide_controller = pci_find_device_by_class(PCI_CLASS_MASS_STORAGE, PCI_SUBCLASS_IDE);
     if (ide_controller)
     {
         const uint16_t command = pci_config_read_word(ide_controller->bus,

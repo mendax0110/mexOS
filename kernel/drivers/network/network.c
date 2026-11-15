@@ -6,6 +6,7 @@
 #include "lib/string.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "yukon2.h"
 
 static e1000_device_t g_nic;
 
@@ -197,12 +198,33 @@ static void e1000_irq_handler(struct registers* regs)
 
 bool network_is_present(void)
 {
-    return g_nic.present;
+    return g_nic.present || yukon2_is_present();
+}
+
+bool network_get_debug_status(network_debug_status_t* out_status)
+{
+    if (g_nic.present)
+    {
+        return false;
+    }
+    return yukon2_get_debug_status(out_status);
+}
+
+void network_poll(void)
+{
+    if (!g_nic.present)
+    {
+        yukon2_poll();
+    }
 }
 
 bool network_get_mac_address(uint8_t* out_mac)
 {
-    if (!g_nic.present || !out_mac)
+    if (!g_nic.present)
+    {
+        return yukon2_get_mac_address(out_mac);
+    }
+    if (!out_mac)
     {
         return false;
     }
@@ -213,7 +235,11 @@ bool network_get_mac_address(uint8_t* out_mac)
 
 bool network_send(const uint8_t* data, const size_t length)
 {
-    if (!g_nic.present || !data || length == 0 || length > E1000_BUFFER_SIZE)
+    if (!g_nic.present)
+    {
+        return yukon2_send(data, length);
+    }
+    if (!data || length == 0 || length > E1000_BUFFER_SIZE)
     {
         return false;
     }
@@ -267,7 +293,19 @@ bool network_init(void)
     if (!dev)
     {
         log_info("No e1000-family NIC found");
-        return false;
+        if (!yukon2_init())
+        {
+            return false;
+        }
+
+        uint8_t mac[6];
+        if (!yukon2_get_mac_address(mac))
+        {
+            return false;
+        }
+
+        net_stack_init(NULL);
+        return configure_hardware_address(mac);
     }
 
     uint8_t is_io = 0;

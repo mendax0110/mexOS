@@ -224,7 +224,7 @@ void kernel_main(const uint32_t mboot_magic, const uint32_t mboot_info)
                 config.ip_address = ip_addr;
                 config.subnet_mask = subnet_mask;
                 config.gateway = gateway;
-                net_stack_set_ip_config(ip_addr, subnet_mask, gateway);
+                net_stack_set_ip_config(config.ip_address, config.subnet_mask, config.gateway);
             }
         }
         else

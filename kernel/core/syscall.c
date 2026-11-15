@@ -29,6 +29,8 @@
 #include "../shared/user_abi.h"
 #include "../shared/usb_abi.h"
 #include "drivers/usb/usb_controller.h"
+#include "../shared/net_abi.h"
+#include "drivers/network/network.h"
 
 #define EXEC_MAX_ARGS 16
 #define USER_FRAMEBUFFER_BASE  0xB0000000U
@@ -794,6 +796,73 @@ int syscall_handler(const struct registers* regs)
             }
 
             memcpy(user_info, &info, sizeof(info));
+            return 0;
+        }
+        case SYS_NET_INFO:
+        {
+            struct network_info* user_info =
+                PTR_FROM_U32_TYPED(struct network_info, arg1);
+            if (!vmm_check_user_ptr(user_info, sizeof(*user_info), true))
+            {
+                return -1;
+            }
+
+            struct network_info info = { 0 };
+            if (network_is_present())
+            {
+                struct net_stack_config config = net_stack_get_config();
+                info.flags |= NETWORK_INFO_PRESENT;
+                network_get_mac_address(info.mac_address);
+                info.ip_address = config.ip_address;
+                info.subnet_mask = config.subnet_mask;
+                info.gateway = config.gateway;
+            }
+
+            memcpy(user_info, &info, sizeof(info));
+            return 0;
+        }
+        case SYS_NET_CONFIG:
+        {
+            const struct network_config_update* user_update =
+                PTR_FROM_U32_TYPED(const struct network_config_update, arg1);
+            if (!vmm_check_user_ptr(user_update, sizeof(*user_update), false) ||
+                !current_user_has_perm(KERNEL_PERM_ADMIN))
+            {
+                return -1;
+            }
+
+            const struct network_config_update update = *user_update;
+            if (update.fields == 0 || (update.fields & ~NETWORK_CONFIG_SET_ALL) != 0 ||
+                !network_is_present())
+            {
+                return -1;
+            }
+
+            struct net_stack_config config = net_stack_get_config();
+            if (update.fields & NETWORK_CONFIG_SET_IP)
+            {
+                if (update.ip_address == 0)
+                {
+                    return -1;
+                }
+                config.ip_address = update.ip_address;
+            }
+            if (update.fields & NETWORK_CONFIG_SET_SUBNET_MASK)
+            {
+                const uint32_t inverse_mask = ~update.subnet_mask;
+                if (update.subnet_mask == 0 ||
+                    (inverse_mask & (inverse_mask + 1U)) != 0)
+                {
+                    return -1;
+                }
+                config.subnet_mask = update.subnet_mask;
+            }
+            if (update.fields & NETWORK_CONFIG_SET_GATEWAY)
+            {
+                config.gateway = update.gateway;
+            }
+
+            net_stack_set_ip_config(config.ip_address, config.subnet_mask, config.gateway);
             return 0;
         }
         case SYS_SHM_CREATE:

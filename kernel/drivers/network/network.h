@@ -182,6 +182,36 @@ typedef struct e1000_device
 } e1000_device_t;
 
 /**
+ * @brief Network debug status counters for Yukon-II NICs \struct network_debug_status
+ */
+typedef struct network_debug_status
+{
+    uint32_t poll_count;
+    uint32_t status_count;
+    uint32_t rx_status_count;
+    uint32_t rx_valid_count;
+    uint32_t rx_bad_length_count;
+    uint32_t tx_submit_count;
+    uint32_t tx_complete_count;
+    uint32_t last_status;
+    uint32_t mac_rx_unicast_count;
+    uint32_t mac_rx_broadcast_count;
+    uint32_t mac_rx_fifo_overflow_count;
+    uint32_t rx_queue_csr;
+    uint16_t phy_status;
+    uint16_t phy_smi_control;
+    uint16_t status_put_index;
+    uint16_t status_pending_opcode;
+    uint16_t rx_get_index;
+    uint16_t rx_put_index;
+    uint16_t last_status_length;
+    uint16_t last_status_opcode;
+    uint16_t status_consumer;
+    uint16_t rx_producer;
+    uint16_t gmac_control;
+} network_debug_status_t;
+
+/**
  * @brief Detect an e1000-family NIC on the PCI bus and bring it online.
  * Maps its MMIO BAR, resets the chip, sets up RX/TX descriptor rings backed
  * by physically-contiguous pages, unmasks interrupts, and registers the IRQ handler.
@@ -205,8 +235,21 @@ bool network_get_mac_address(uint8_t* out_mac);
 bool network_send(const uint8_t* data, size_t length);
 
 /**
- * @brief Returns true if a NIC was found and initialized successfully.
+ * @brief Poll NICs that do not currently use an interrupt-driven receive path.
+ */
+void network_poll(void);
+
+/**
+ * @brief Check if a NIC is present and initialized.
+ * @return true if a NIC is present, false otherwise
  */
 bool network_is_present(void);
+
+/**
+ * @brief Retrieve Yukon-II polling and ring counters for network diagnostics.
+ * @param out_status Pointer to a network_debug_status_t struct to receive the counters
+ * @return true if a Yukon-II NIC is present and the status was written, false otherwise
+ */
+bool network_get_debug_status(network_debug_status_t* out_status);
 
 #endif // KERNEL_NETWORK_H

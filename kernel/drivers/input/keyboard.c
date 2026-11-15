@@ -2,6 +2,7 @@
 #include "ui/vterm.h"
 #include "arch/i686/arch.h"
 #include "arch/i686/idt.h"
+#include "drivers/network/network.h"
 #include "sched/sched.h"
 #include "drivers/char/serial.h"
 #include "ui/console.h"
@@ -160,6 +161,7 @@ void keyboard_init(void)
 
 int keyboard_has_data(void)
 {
+    network_poll();
     keyboard_poll_controller();
     return buffer_head != buffer_tail;
 }
@@ -171,6 +173,7 @@ int keyboard_try_getchar(unsigned char* out)
         return 0;
     }
 
+    network_poll();
     keyboard_poll_controller();
 
     if (buffer_head != buffer_tail)
@@ -195,6 +198,7 @@ unsigned char keyboard_getchar(void)
 {
     while (buffer_head == buffer_tail)
     {
+        network_poll();
         keyboard_poll_controller();
         if (buffer_head != buffer_tail)
         {

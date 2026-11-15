@@ -39,7 +39,8 @@
     X(taskman, "/bin/taskman") \
     X(settings, "/bin/settings") \
     X(usertests, "/bin/usertests") \
-    X(usbinfo, "/bin/usbinfo")
+    X(usbinfo, "/bin/usbinfo") \
+    X(net, "/bin/net")
 
 /**
  * @brief Helper Macro to create the symbol start

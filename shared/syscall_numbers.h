@@ -56,5 +56,7 @@
 #define SYS_MUNMAP       49
 #define SYS_GETUSER      50
 #define SYS_USB_INFO     51
+#define SYS_NET_INFO     52
+#define SYS_NET_CONFIG   53
 
 #endif // SHARED_SYSCALL_NUMBERS_H

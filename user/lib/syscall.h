@@ -12,6 +12,7 @@
 #include "../shared/asm.h"
 #include "../shared/user_abi.h"
 #include "../shared/usb_abi.h"
+#include "../shared/net_abi.h"
 
 /**
  * @brief Maximum message size for IPC
@@ -565,6 +566,26 @@ static inline int sysinfo(struct system_info* info)
 static inline int usb_get_info(struct usb_system_info* info)
 {
     return syscall1(SYS_USB_INFO, (int)info);
+}
+
+/**
+ * @brief Read network interface status and IPv4 configuration.
+ * @param info Destination structure for network information
+ * @return 0 on success, or -1 on failure
+ */
+static inline int net_get_info(struct network_info* info)
+{
+    return syscall1(SYS_NET_INFO, (int)info);
+}
+
+/**
+ * @brief Update selected network configuration fields.
+ * @param update Fields and values to update
+ * @return 0 on success, or -1 on failure
+ */
+static inline int net_set_config(const struct network_config_update* update)
+{
+    return syscall1(SYS_NET_CONFIG, (int)update);
 }
 
 /**

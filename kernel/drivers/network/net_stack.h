@@ -147,6 +147,21 @@ typedef struct net_stack_config
 } net_stack_config_t;
 
 /**
+ * @brief Network stack debug statistics structure \struct net_stack_debug_stats_t
+ */
+typedef struct net_stack_debug_stats
+{
+    uint32_t frames_received;
+    uint32_t arp_frames;
+    uint32_t arp_requests;
+    uint32_t arp_requests_for_us;
+    uint32_t arp_replies_queued;
+    uint32_t arp_replies_failed;
+    uint32_t last_arp_sender_ip;
+    uint32_t last_arp_target_ip;
+} net_stack_debug_stats_t;
+
+/**
  * @brief Initialize the network stack.
  * @param handler Optional callback invoked for every packet the stack doesn't
  */
@@ -237,7 +252,14 @@ uint16_t net_checksum(const void* data, size_t length);
 
 /**
  * @brief Retrieve the current network stack configuration.
+ * @return A net_stack_config_t struct containing the current MAC address, IPv4 address, subnet mask, and gateway
  */
 struct net_stack_config net_stack_get_config(void);
+
+/**
+ * @brief Retrieve counters showing how received frames progressed through ARP.
+ * @return A net_stack_debug_stats_t struct containing the counters
+ */
+net_stack_debug_stats_t net_stack_get_debug_stats(void);
 
 #endif // KERNEL_NET_STACK_H

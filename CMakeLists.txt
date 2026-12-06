@@ -335,12 +335,9 @@ target_link_options(${target} PRIVATE
 set_target_properties(${target} PROPERTIES SUFFIX ".elf")
 endfunction()
 
-#find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage)
 find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage i686-elf-grub-mkimage)
-
 find_program(GRUB_MKRESCUE NAMES grub-mkrescue i686-elf-grub-mkrescue)
-#find_path(GRUB_PC_DIR boot.img
-#        PATHS /usr/lib/grub/i386-pc /usr/local/lib/grub/i386-pc /opt/homebrew/lib/grub/i386-pc)
+
 if(CMAKE_HOST_APPLE)
     execute_process(
             COMMAND brew --prefix i686-elf-grub

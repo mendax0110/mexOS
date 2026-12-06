@@ -350,9 +350,10 @@ if(APPLE)
     )
 endif()
 
-find_path(GRUB_PC_DIR boot.img
+find_path(GRUB_PC_DIR
+        NAMES boot.img
         HINTS
-        "${GRUB_BREW_PREFIX}/lib/grub"
+        "${GRUB_BREW_PREFIX}/lib/i686-elf/grub"
         "${GRUB_BREW_PREFIX}/share/grub"
         PATHS
         /usr/lib/grub
@@ -360,7 +361,6 @@ find_path(GRUB_PC_DIR boot.img
         /opt/homebrew/lib/grub
         PATH_SUFFIXES i386-pc
 )
-
 find_program(PYTHON3_EXECUTABLE NAMES python3)
 
 message(STATUS "GRUB_MKIMAGE = ${GRUB_MKIMAGE_EXECUTABLE}")

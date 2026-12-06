@@ -346,29 +346,34 @@ if(APPLE)
             COMMAND brew --prefix i686-elf-grub
             OUTPUT_VARIABLE GRUB_BREW_PREFIX
             OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE GRUB_BREW_RESULT
             ERROR_QUIET
     )
-endif()
 
-find_path(GRUB_PC_DIR
-        NAMES boot.img
-        HINTS
-        "${GRUB_BREW_PREFIX}/lib/i686-elf/grub"
-        PATHS
-        /usr/lib/grub
-        /usr/local/lib/grub
-        /opt/homebrew/lib/grub
-        PATH_SUFFIXES
-        i386-pc
-)
+    if(GRUB_BREW_RESULT EQUAL 0)
+        set(GRUB_PC_DIR
+                "${GRUB_BREW_PREFIX}/lib/i686-elf/grub/i386-pc"
+        )
+    endif()
+else()
+    find_path(GRUB_PC_DIR
+            NAMES boot.img
+            PATHS
+            /usr/lib/grub
+            /usr/local/lib/grub
+            PATH_SUFFIXES i386-pc
+    )
+endif()
 find_program(PYTHON3_EXECUTABLE NAMES python3)
 
 message(STATUS "GRUB_MKIMAGE = ${GRUB_MKIMAGE_EXECUTABLE}")
 message(STATUS "GRUB_PC_DIR  = ${GRUB_PC_DIR}")
 message(STATUS "PYTHON3      = ${PYTHON3_EXECUTABLE}")
 
-if(GRUB_PC_DIR)
-    message(STATUS "GRUB boot.img = ${GRUB_PC_DIR}/boot.img")
+if(GRUB_PC_DIR AND EXISTS "${GRUB_PC_DIR}/boot.img")
+    message(STATUS "GRUB_PC_DIR = ${GRUB_PC_DIR}")
+else()
+    message(STATUS "GRUB_PC_DIR = NOT FOUND")
 endif()
 
 if(NOT GRUB_MKIMAGE_EXECUTABLE OR NOT GRUB_PC_DIR OR NOT PYTHON3_EXECUTABLE)

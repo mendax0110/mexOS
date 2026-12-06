@@ -87,11 +87,29 @@ int diskfs_init(uint8_t drive);
 int diskfs_format(uint8_t drive);
 
 /**
+ * @brief Format a mexFS filesystem within an ATA partition range.
+ * @param drive ATA drive number
+ * @param first_lba First sector of the partition
+ * @param sector_count Number of sectors in the partition
+ * @return 0 on success, negative on error
+ */
+int diskfs_format_partition(uint8_t drive, uint32_t first_lba, uint32_t sector_count);
+
+/**
  * @brief Mount a mexFS filesystem
  * @param drive ATA drive number
  * @return 0 on success, negative on error
  */
 int diskfs_mount(uint8_t drive);
+
+/**
+ * @brief Mount a mexFS filesystem within an ATA partition range.
+ * @param drive ATA drive number
+ * @param first_lba First sector of the partition
+ * @param sector_count Number of sectors in the partition
+ * @return 0 on success, negative on error
+ */
+int diskfs_mount_partition(uint8_t drive, uint32_t first_lba, uint32_t sector_count);
 
 /**
  * @brief Unmount the current filesystem (flush all caches)

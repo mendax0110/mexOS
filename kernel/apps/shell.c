@@ -4,6 +4,7 @@
 #include "fs/fs.h"
 #include "fs/diskfs.h"
 #include "apps/disk_installer.h"
+#include "apps/disk_install.h"
 #include "lib/log.h"
 #include "exec/elf.h"
 #include "core/initrd.h"
@@ -302,7 +303,7 @@ static void cmd_help(void)
     console_write("  clcache - Clear filesystem cache\n");
     console_write("  sync    - Sync filesystem to disk\n");
     console_write("  diskinfo- Show disk filesystem status\n");
-    console_write("  disksetup-Configure persistent disk storage\n");
+    console_write("  disksetup-Erase and install mexOS on an IDE drive\n");
     console_write("  shutdown- Shutdown the system\n");
     console_write("  reboot  - Reboot the system\n");
     console_write("  cpu     - Show CPU Task usage\n");
@@ -696,34 +697,48 @@ static void cmd_diskinfo(void)
 
 static void cmd_disksetup(void)
 {
-    console_write("Starting disk installer...\n\n");
-    const int drive = disk_installer_dialog();
-
-    if (drive >= 0)
+    const int selected_drive = disk_installer_install_dialog();
+    if (selected_drive < 0)
     {
-        if (fs_is_disk_enabled())
-        {
-            fs_sync();
-            diskfs_unmount();
-        }
+        console_write("\nDisk installation cancelled.\n");
+        return;
+    }
 
-        if (fs_enable_disk((uint8_t)drive) == 0)
+    if (fs_is_disk_enabled())
+    {
+        if (fs_sync() != 0 || diskfs_unmount() != 0)
         {
-            log_load("/var/log/kernel.log");
-            console_clear();
-            console_write("Disk filesystem enabled successfully!\n");
-        }
-        else
-        {
-            console_clear();
-            console_write("Failed to enable disk filesystem\n");
+            console_write("Could not sync/unmount the current disk filesystem; refusing to erase.\n");
+            return;
         }
     }
-    else
+
+    console_write("\nInstalling mexOS; this can take several minutes...\n");
+    const uint8_t drive = (uint8_t)selected_drive;
+#if CONFIG_BOOT_QEMU_MEXFS_ONLY && !defined(HDD_INSTALLER_BOOTSTRAP)
+	const int install_result = disk_install_hdd_mexfs_only(drive);
+#else
+	const int install_result = disk_install_hdd(drive);
+#endif
+
+	if (install_result != 0)
     {
-        console_clear();
-        console_write("Disk setup cancelled\n");
+        console_write("Installation failed. Do not reboot until the disk has been checked.\n");
+        return;
     }
+
+    uint32_t first_lba = 0;
+    uint32_t sector_count = 0;
+    if (!disk_install_find_data_partition(drive, &first_lba, &sector_count) ||
+        fs_enable_disk_partition(drive, first_lba, sector_count) != 0)
+    {
+        console_write("Installed, but could not mount the mexFS data partition.\n");
+        return;
+    }
+
+    log_load("/var/log/kernel.log");
+    console_clear();
+    console_write("mexOS installed. Remove the USB installer and reboot to test HDD boot.\n");
 }
 
 NORETURN static void cmd_shutdown(void)

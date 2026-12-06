@@ -17,7 +17,21 @@ struct ata_drive
 
 static struct ata_drive drives[4];  // Primary master/slave, Secondary master/slave
 
-#define ATA_POLL_TIMEOUT 5000000U
+
+/**
+ * @brief Check if an ATA request is valid for the given drive, LBA, and sector count
+ * @param drive The ATA drive structure
+ * @param lba The logical block address
+ * @param sector_count The number of sectors to read/write
+ * @return true if the request is valid, false otherwise
+ */
+static bool ata_request_is_valid(const struct ata_drive* drive, const uint32_t lba, const uint8_t sector_count)
+{
+    return drive && drive->exists && sector_count > 0 &&
+           lba < drive->size && sector_count <= drive->size - lba &&
+           lba < ATA_LBA28_SECTOR_LIMIT &&
+           sector_count <= ATA_LBA28_SECTOR_LIMIT - lba;
+}
 
 /**
  * @brief Wait for the drive to be ready (not busy)
@@ -246,6 +260,12 @@ int ata_read_sectors(const uint8_t drive, const uint32_t lba, const uint8_t sect
     }
 
     const struct ata_drive* d = &drives[drive];
+    if (!ata_request_is_valid(d, lba, sector_count) || !buffer)
+    {
+        log_error_fmt("Out-of-range ATA read on drive %d (LBA %u, count %u)", drive, lba, sector_count);
+        return -1;
+    }
+
     uint16_t* buf = buffer;
 
     // Wait for drive to be ready
@@ -302,6 +322,12 @@ int ata_write_sectors(const uint8_t drive, const uint32_t lba, const uint8_t sec
     }
 
     const struct ata_drive* d = &drives[drive];
+    if (!ata_request_is_valid(d, lba, sector_count) || !buffer)
+    {
+        log_error_fmt("Out-of-range ATA write on drive %d (LBA %u, count %u)", drive, lba, sector_count);
+        return -1;
+    }
+
     const uint16_t* buf = buffer;
 
     if (ata_wait_bsy(d->base_io) != 0)

@@ -193,6 +193,15 @@ void fs_clear_cache(void);
 int fs_enable_disk(uint8_t drive);
 
 /**
+ * @brief Enable persistent storage from an existing mexFS partition.
+ * @param drive ATA drive number
+ * @param first_lba First sector of the mexFS partition
+ * @param sector_count Number of sectors in the partition
+ * @return FS_ERR_OK on success, or a negative error code
+ */
+int fs_enable_disk_partition(uint8_t drive, uint32_t first_lba, uint32_t sector_count);
+
+/**
  * @brief Disable the disk-based filesystem
  * @return FS_ERR_OK on success, or a negative error code
  */

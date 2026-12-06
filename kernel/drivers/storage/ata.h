@@ -71,6 +71,12 @@
 #define ATA_SECTOR_SIZE     512
 
 /**
+ * @brief Timeout for polling ATA status registers (in microseconds)
+ */
+#define ATA_POLL_TIMEOUT 5000000U
+#define ATA_LBA28_SECTOR_LIMIT 0x10000000U
+
+/**
  * @brief Initialize the ATA driver
  * Detects and initializes ATA drives on primary and secondary channels
  * @return 0 on success, -1 on failure

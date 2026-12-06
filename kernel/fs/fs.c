@@ -1373,6 +1373,31 @@ int fs_enable_disk(const uint8_t drive)
     return ret;
 }
 
+int fs_enable_disk_partition(const uint8_t drive, const uint32_t first_lba, const uint32_t sector_count)
+{
+    const int ret = diskfs_mount_partition(drive, first_lba, sector_count);
+    cwd_diskfs_ino = 0;
+    if (ret == 0)
+    {
+        disk_enabled = 1;
+        for (int i = 1; i < FS_MAX_FILES; i++)
+        {
+            if (fs_nodes[i].used)
+            {
+                const int ino = diskfs_create(0, fs_nodes[i].name,
+                                              fs_nodes[i].type == FS_TYPE_FILE ?
+                                              DISKFS_TYPE_FILE : DISKFS_TYPE_DIR);
+                if (ino >= 0 && fs_nodes[i].type == FS_TYPE_FILE)
+                {
+                    diskfs_write((uint32_t)ino, fs_nodes[i].data, 0, fs_nodes[i].size);
+                }
+            }
+        }
+        diskfs_sync();
+    }
+    return ret;
+}
+
 int fs_sync(void)
 {
     if (disk_enabled)

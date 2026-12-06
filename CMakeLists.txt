@@ -67,6 +67,9 @@ endif()
 if(NOT DEFINED CONFIG_MAX_PORTS)
     set(CONFIG_MAX_PORTS "256" CACHE STRING "Maximum IPC ports")
 endif()
+if(NOT DEFINED CONFIG_BOOT_QEMU_MEXFS_ONLY)
+    option(CONFIG_BOOT_QEMU_MEXFS_ONLY "Boot QEMU with only the mexFS data partition (no boot partition)" OFF)
+endif()
 
 message(STATUS "CONFIG_MEXOS_TESTS       = ${CONFIG_MEXOS_TESTS}")
 message(STATUS "CONFIG_RUN_SELFTESTS     = ${CONFIG_RUN_SELFTESTS}")
@@ -86,6 +89,7 @@ message(STATUS "CONFIG_USER_STACK_SIZE   = ${CONFIG_USER_STACK_SIZE}")
 message(STATUS "CONFIG_FS_MAX_FILE_SIZE  = ${CONFIG_FS_MAX_FILE_SIZE}")
 message(STATUS "CONFIG_TICK_FREQUENCY_HZ = ${CONFIG_TICK_FREQUENCY_HZ}")
 message(STATUS "CONFIG_MAX_PORTS         = ${CONFIG_MAX_PORTS}")
+message(STATUS "CONFIG_BOOT_QEMU_MEXFS_ONLY = ${CONFIG_BOOT_QEMU_MEXFS_ONLY}")
 
 configure_file(
         "${CMAKE_SOURCE_DIR}/kernel/include/autoconf.h.in"
@@ -264,6 +268,7 @@ set(KERNEL_SOURCES
         kernel/ui/vterm.c
         kernel/ui/tui.c
         kernel/apps/disk_installer.c
+        kernel/apps/disk_install.c
         kernel/apps/editor.c
         kernel/perm/perm.c
         tests/test_framework.c
@@ -298,9 +303,6 @@ set(KERNEL_GFX_SOURCES ${KERNEL_SOURCES})
 list(REMOVE_ITEM KERNEL_GFX_SOURCES kernel/arch/i686/boot.S)
 set(KERNEL_GFX_SOURCES kernel/arch/i686/boot_gfx.S ${KERNEL_GFX_SOURCES})
 
-add_executable(mexOS ${KERNEL_SOURCES} ${USER_INITRD_OBJECTS})
-add_dependencies(mexOS user_initrd_objects)
-
 function(configure_kernel_target target map_name)
 target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:C>:
@@ -333,10 +335,53 @@ target_link_options(${target} PRIVATE
 set_target_properties(${target} PROPERTIES SUFFIX ".elf")
 endfunction()
 
+find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage)
+find_path(GRUB_PC_DIR boot.img
+        PATHS /usr/lib/grub/i386-pc /usr/local/lib/grub/i386-pc /opt/homebrew/lib/grub/i386-pc)
+find_program(PYTHON3_EXECUTABLE NAMES python3)
+if(NOT GRUB_MKIMAGE_EXECUTABLE OR NOT GRUB_PC_DIR OR NOT PYTHON3_EXECUTABLE)
+    message(FATAL_ERROR "HDD installation requires grub-mkimage, its i386-pc files, and python3")
+endif()
+
+add_executable(mexOS_bootstrap_gfx ${KERNEL_GFX_SOURCES} ${USER_INITRD_OBJECTS})
+add_dependencies(mexOS_bootstrap_gfx user_initrd_objects)
+configure_kernel_target(mexOS_bootstrap_gfx "mexOS-bootstrap-gfx.map")
+set_target_properties(mexOS_bootstrap_gfx PROPERTIES OUTPUT_NAME "mexOS-bootstrap-gfx")
+target_compile_definitions(mexOS_bootstrap_gfx PRIVATE HDD_INSTALLER_BOOTSTRAP)
+
+add_executable(mexOS_bootstrap_text ${KERNEL_SOURCES} ${USER_INITRD_OBJECTS})
+add_dependencies(mexOS_bootstrap_text user_initrd_objects)
+configure_kernel_target(mexOS_bootstrap_text "mexOS-bootstrap-text.map")
+set_target_properties(mexOS_bootstrap_text PROPERTIES OUTPUT_NAME "mexOS-bootstrap-text")
+target_compile_definitions(mexOS_bootstrap_text PRIVATE HDD_INSTALLER_BOOTSTRAP)
+
+set(HDD_INSTALLER_PAYLOAD_DIR "${CMAKE_BINARY_DIR}/hdd_install_payload")
+set(HDD_INSTALLER_PAYLOAD_OBJECTS
+        "${HDD_INSTALLER_PAYLOAD_DIR}/hdd_installer_payload.o")
+add_custom_command(
+        OUTPUT ${HDD_INSTALLER_PAYLOAD_OBJECTS}
+        COMMAND ${PYTHON3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/build_hdd_payload.py"
+                --grub-mkimage "${GRUB_MKIMAGE_EXECUTABLE}"
+                --grub-dir "${GRUB_PC_DIR}"
+                --objcopy "${CMAKE_OBJCOPY}"
+                --linker "${CMAKE_LINKER}"
+                --kernel "$<TARGET_FILE:mexOS_bootstrap_gfx>"
+                --text-kernel "$<TARGET_FILE:mexOS_bootstrap_text>"
+                --output-dir "${HDD_INSTALLER_PAYLOAD_DIR}"
+        DEPENDS mexOS_bootstrap_gfx mexOS_bootstrap_text
+                "${CMAKE_SOURCE_DIR}/tools/build_hdd_payload.py"
+        COMMENT "Building BIOS HDD installation payload"
+        VERBATIM)
+
+set_source_files_properties(${HDD_INSTALLER_PAYLOAD_OBJECTS}
+        PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+add_custom_target(hdd_installer_payload_build DEPENDS ${HDD_INSTALLER_PAYLOAD_OBJECTS})
+add_executable(mexOS ${KERNEL_SOURCES} ${USER_INITRD_OBJECTS} ${HDD_INSTALLER_PAYLOAD_OBJECTS})
+add_dependencies(mexOS user_initrd_objects hdd_installer_payload_build)
 configure_kernel_target(mexOS "mexOS.map")
 
-add_executable(mexOS_gfx ${KERNEL_GFX_SOURCES} ${USER_INITRD_OBJECTS})
-add_dependencies(mexOS_gfx user_initrd_objects)
+add_executable(mexOS_gfx ${KERNEL_GFX_SOURCES} ${USER_INITRD_OBJECTS} ${HDD_INSTALLER_PAYLOAD_OBJECTS})
+add_dependencies(mexOS_gfx user_initrd_objects hdd_installer_payload_build)
 configure_kernel_target(mexOS_gfx "mexOS-gfx.map")
 set_target_properties(mexOS_gfx PROPERTIES OUTPUT_NAME "mexOS-gfx")
 

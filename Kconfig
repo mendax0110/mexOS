@@ -16,6 +16,15 @@ config BOOT_DISK_INSTALLER
     bool "Run the interactive disk installer before user land"
     default n
 
+config BOOT_QEMU_MEXFS_ONLY
+    bool "Boot QEMU with only the mexFS data partition (no boot partition)"
+    default n
+    help
+        Install this only if you are running mexOS in QEMU, because this will
+        remove the boot partition and only keep the mexFS data partition. This
+        is useful for testing mexOS in QEMU without having to deal with the boot partition,
+        but it will make the system unbootable on real hardware.
+
 config KERNEL_HEAP_SIZE
     hex "Kernel heap size"
     default 0x00400000

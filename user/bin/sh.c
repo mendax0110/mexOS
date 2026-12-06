@@ -334,6 +334,7 @@ static int run_builtin(const int argc, char* argv[], bool* handled)
     if (user_streq(argv[0], "help"))
     {
         user_println("Built-ins: cd exit help");
+        user_println("Kernel commands: login, disksetup, shutdown, reboot");
         struct fs_dirent programs[SH_HELP_MAX_PROGRAMS];
         const int count = readdir("/bin", programs, SH_HELP_MAX_PROGRAMS);
         if (count < 0)
@@ -431,6 +432,45 @@ int main(const int argc, char** argv)
         if (run_external(arg_count, args) >= 0)
         {
             continue;
+        }
+
+        if (arg_count == 1 || !user_streq(args[arg_count - 1], "&"))
+        {
+            char kernel_command[SH_BUFFER_SIZE];
+            size_t position = 0;
+            bool command_fits = true;
+
+            for (int i = 0; i < arg_count && command_fits; i++)
+            {
+                if (i > 0)
+                {
+                    if (position + 1 >= sizeof(kernel_command))
+                    {
+                        command_fits = false;
+                        break;
+                    }
+                    kernel_command[position++] = ' ';
+                }
+
+                for (const char* character = args[i]; *character; character++)
+                {
+                    if (position + 1 >= sizeof(kernel_command))
+                    {
+                        command_fits = false;
+                        break;
+                    }
+                    kernel_command[position++] = *character;
+                }
+            }
+
+            if (command_fits)
+            {
+                kernel_command[position] = '\0';
+                if (shell_exec(kernel_command) == 0)
+                {
+                    continue;
+                }
+            }
         }
 
         user_print("sh: command not found: ");

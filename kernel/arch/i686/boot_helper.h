@@ -8,6 +8,7 @@
 #include "../../lib/log.h"
 #include "../../lib/debug_utils.h"
 #include "../../apps/disk_installer.h"
+#include "../../apps/disk_install.h"
 #include "../../ui/console.h"
 #include "../../fs/fs.h"
 #include "../../drivers/storage/ata.h"
@@ -118,6 +119,31 @@ static void scan_drives(void)
         console_write("[boot] Continuing in RAM-only mode...\n");
         log_warn("No ATA drives found, using RAM-only filesystem");
         DEBUG_BUSY_WAIT_LOG(50000000);
+    }
+}
+
+/**
+ * @brief Attempt to mount the installed mexOS disk filesystem if present.
+ */
+static void mount_installed_disk(void)
+{
+    for (uint8_t drive = 0; drive < 4; drive++)
+    {
+        uint32_t first_lba = 0;
+        uint32_t sector_count = 0;
+        if (!disk_install_find_data_partition(drive, &first_lba, &sector_count))
+        {
+            continue;
+        }
+
+        if (fs_enable_disk_partition(drive, first_lba, sector_count) == 0)
+        {
+            log_info_fmt("Mounted installed mexFS from ATA drive %d partition at LBA %u", drive, first_lba);
+            console_write("[boot] Mounted installed mexFS data partition\n");
+            return;
+        }
+
+        log_warn_fmt("Found mexOS data partition on ATA drive %d but mount failed", drive);
     }
 }
 

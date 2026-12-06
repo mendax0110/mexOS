@@ -347,12 +347,22 @@ if(APPLE)
             OUTPUT_VARIABLE GRUB_BREW_PREFIX
             OUTPUT_STRIP_TRAILING_WHITESPACE
             RESULT_VARIABLE GRUB_BREW_RESULT
-            ERROR_QUIET
+            ERROR_VARIABLE GRUB_BREW_ERROR
     )
 
-    if(GRUB_BREW_RESULT EQUAL 0)
-        set(GRUB_PC_DIR
-                "${GRUB_BREW_PREFIX}/lib/i686-elf/grub/i386-pc"
+    if(NOT GRUB_BREW_RESULT EQUAL 0)
+        message(FATAL_ERROR
+                "Failed to locate Homebrew i686-elf-grub: ${GRUB_BREW_ERROR}"
+        )
+    endif()
+
+    set(GRUB_PC_DIR
+            "${GRUB_BREW_PREFIX}/lib/i686-elf/grub/i386-pc"
+    )
+
+    if(NOT EXISTS "${GRUB_PC_DIR}/boot.img")
+        message(FATAL_ERROR
+                "GRUB boot.img not found: ${GRUB_PC_DIR}/boot.img"
         )
     endif()
 else()

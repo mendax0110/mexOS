@@ -341,7 +341,7 @@ find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage i686-elf-grub-mkimage)
 find_program(GRUB_MKRESCUE NAMES grub-mkrescue i686-elf-grub-mkrescue)
 #find_path(GRUB_PC_DIR boot.img
 #        PATHS /usr/lib/grub/i386-pc /usr/local/lib/grub/i386-pc /opt/homebrew/lib/grub/i386-pc)
-if(APPLE)
+if(CMAKE_HOST_APPLE)
     execute_process(
             COMMAND brew --prefix i686-elf-grub
             OUTPUT_VARIABLE GRUB_BREW_PREFIX
@@ -374,6 +374,9 @@ else()
             PATH_SUFFIXES i386-pc
     )
 endif()
+message(STATUS "CMAKE_HOST_APPLE = ${CMAKE_HOST_APPLE}")
+message(STATUS "GRUB_BREW_PREFIX = ${GRUB_BREW_PREFIX}")
+
 find_program(PYTHON3_EXECUTABLE NAMES python3)
 
 message(STATUS "GRUB_MKIMAGE = ${GRUB_MKIMAGE_EXECUTABLE}")

@@ -335,10 +335,42 @@ target_link_options(${target} PRIVATE
 set_target_properties(${target} PROPERTIES SUFFIX ".elf")
 endfunction()
 
-find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage)
+#find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage)
+find_program(GRUB_MKIMAGE_EXECUTABLE NAMES grub-mkimage i686-elf-grub-mkimage)
+
+find_program(GRUB_MKRESCUE NAMES grub-mkrescue i686-elf-grub-mkrescue)
+#find_path(GRUB_PC_DIR boot.img
+#        PATHS /usr/lib/grub/i386-pc /usr/local/lib/grub/i386-pc /opt/homebrew/lib/grub/i386-pc)
+if(APPLE)
+    execute_process(
+            COMMAND brew --prefix i686-elf-grub
+            OUTPUT_VARIABLE GRUB_BREW_PREFIX
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+    )
+endif()
+
 find_path(GRUB_PC_DIR boot.img
-        PATHS /usr/lib/grub/i386-pc /usr/local/lib/grub/i386-pc /opt/homebrew/lib/grub/i386-pc)
+        HINTS
+        "${GRUB_BREW_PREFIX}/lib/grub"
+        "${GRUB_BREW_PREFIX}/share/grub"
+        PATHS
+        /usr/lib/grub
+        /usr/local/lib/grub
+        /opt/homebrew/lib/grub
+        PATH_SUFFIXES i386-pc
+)
+
 find_program(PYTHON3_EXECUTABLE NAMES python3)
+
+message(STATUS "GRUB_MKIMAGE = ${GRUB_MKIMAGE_EXECUTABLE}")
+message(STATUS "GRUB_PC_DIR  = ${GRUB_PC_DIR}")
+message(STATUS "PYTHON3      = ${PYTHON3_EXECUTABLE}")
+
+if(GRUB_PC_DIR)
+    message(STATUS "GRUB boot.img = ${GRUB_PC_DIR}/boot.img")
+endif()
+
 if(NOT GRUB_MKIMAGE_EXECUTABLE OR NOT GRUB_PC_DIR OR NOT PYTHON3_EXECUTABLE)
     message(FATAL_ERROR "HDD installation requires grub-mkimage, its i386-pc files, and python3")
 endif()

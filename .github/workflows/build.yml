@@ -131,7 +131,7 @@ jobs:
 
       - name: Install cross-compiler and tools
         run: |
-          brew install i686-elf-gcc qemu cmake coreutils grub xorriso
+          brew install i686-elf-gcc i686-elf-grub qemu cmake coreutils xorriso mtools
 
       - name: Configure build (CMake)
         run: |

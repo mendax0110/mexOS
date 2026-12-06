@@ -133,23 +133,6 @@ jobs:
         run: |
           brew install i686-elf-gcc i686-elf-grub qemu cmake coreutils xorriso mtools
 
-      - name: Debug GRUB installation
-        run: |
-          echo "GRUB prefix:"
-          brew --prefix i686-elf-grub
-      
-          echo "GRUB files:"
-          find "$(brew --prefix)" -name boot.img -o -name grub-mkimage
-      
-          echo "Target library directory:"
-          find "$(brew --prefix i686-elf-grub)" -maxdepth 5 -type d
-
-      - name: Locate GRUB BIOS files
-        run: |
-          find "$(brew --prefix)" -name boot.img -print
-          find "$(brew --prefix)" -name modinfo.sh -print
-          find "$(brew --prefix)/lib" -name boot.img -print
-
       - name: Configure build (CMake)
         run: |
           cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=toolchain-macos.cmake

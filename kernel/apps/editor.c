@@ -15,11 +15,9 @@ void editor_init(void)
     editor_state.modified = 0;
 }
 
-static void editor_clear_screen(void)
-{
-    console_clear();
-}
-
+/**
+ * @brief Clear the editor screen and reset the cursor position.
+ */
 static void editor_draw_header(void)
 {
     console_write("=== mexOS Editor: ");
@@ -46,6 +44,9 @@ static void editor_draw_header(void)
     console_write(" ===\n");
 }
 
+/**
+ * @brief Draw the editor status line with available commands based on the current mode.
+ */
 static void editor_draw_status(void)
 {
     console_write("---\n");
@@ -64,6 +65,9 @@ static void editor_draw_status(void)
     }
 }
 
+/**
+ * @brief Display text mode instructions.
+ */
 static void display_text_mode_txt(void)
 {
     console_write("TEXT MODE:\n");
@@ -78,6 +82,9 @@ static void display_text_mode_txt(void)
     console_write("\nType text and press Enter to add lines\n");
 }
 
+/**
+ * @brief Display BASIC mode instructions.
+ */
 static void display_basic_mode_txt(void)
 {
     console_write("BASIC MODE:\n");
@@ -93,6 +100,9 @@ static void display_basic_mode_txt(void)
     console_write("  :h          - Show this help\n");
 }
 
+/**
+ * @brief Display HEX mode instructions.
+ */
 static void display_hex_mode_txt(void)
 {
     console_write("HEX MODE:\n");
@@ -404,7 +414,7 @@ void editor_run(void)
 {
     editor_state.running = 1;
 
-    editor_clear_screen();
+    console_clear();
     editor_draw_header();
     editor_draw_status();
     console_write("---\n");

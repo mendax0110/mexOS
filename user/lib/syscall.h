@@ -588,6 +588,17 @@ static inline int net_set_config(const struct network_config_update* update)
     return syscall1(SYS_NET_CONFIG, (int)update);
 }
 
+
+/**
+ * @brief Get network traffic statistics.
+ * @param out_traffic The destination structure for network traffic statistics
+ * @return A non-negative value on success, or -1 on failure
+ */
+static inline int net_get_traffic_stats(struct network_traffic* out_traffic)
+{
+	return syscall1(SYS_NET_TRAFFIC, (int)out_traffic);
+}
+
 /**
  * @brief Create a shared memory segment
  * @param size The size of the shared memory segment

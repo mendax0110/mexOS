@@ -865,6 +865,29 @@ int syscall_handler(const struct registers* regs)
             net_stack_set_ip_config(config.ip_address, config.subnet_mask, config.gateway);
             return 0;
         }
+    	case SYS_NET_TRAFFIC:
+    	{
+    		struct network_traffic* user_traffic = PTR_FROM_U32_TYPED(struct network_traffic, arg1);
+			if (!vmm_check_user_ptr(user_traffic, sizeof(*user_traffic), true))
+			{
+				return -1;
+			}
+
+			struct network_traffic traffic = { 0 };
+			if (network_is_present())
+			{
+				network_traffic_internal_t internal = { 0 };
+				network_get_traffic_stats(&internal);
+
+				traffic.rx_bytes = internal.rx_bytes > UINT32_MAX ? UINT32_MAX : (uint32_t)internal.rx_bytes;
+				traffic.tx_bytes = internal.tx_bytes > UINT32_MAX ? UINT32_MAX : (uint32_t)internal.tx_bytes;
+				traffic.rx_packets = internal.rx_packets > UINT32_MAX ? UINT32_MAX : (uint32_t)internal.rx_packets;
+				traffic.tx_packets = internal.tx_packets > UINT32_MAX ? UINT32_MAX : (uint32_t)internal.tx_packets;
+			}
+
+			memcpy(user_traffic, &traffic, sizeof(traffic));
+			return 0;
+    	}
         case SYS_SHM_CREATE:
         {
             const struct task* caller = sched_get_current();

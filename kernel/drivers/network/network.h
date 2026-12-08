@@ -47,6 +47,8 @@
 #define E1000_REG_RAL0 0x5400
 #define E1000_REG_RAH0 0x5404
 #define E1000_REG_MTA  0x5200
+#define E1000_REG_GPRC 0x04074
+#define E1000_REG_GPTC 0x04080
 
 /**
  * @brief CTRL register bits
@@ -212,6 +214,17 @@ typedef struct network_debug_status
 } network_debug_status_t;
 
 /**
+ * @brief Network traffic statistics for Yukon-II NICs \struct network_traffic_internal
+ */
+typedef struct network_traffic_internal
+{
+	uint64_t rx_bytes;
+	uint64_t tx_bytes;
+	uint64_t rx_packets;
+	uint64_t tx_packets;
+} network_traffic_internal_t;
+
+/**
  * @brief Detect an e1000-family NIC on the PCI bus and bring it online.
  * Maps its MMIO BAR, resets the chip, sets up RX/TX descriptor rings backed
  * by physically-contiguous pages, unmasks interrupts, and registers the IRQ handler.
@@ -251,5 +264,11 @@ bool network_is_present(void);
  * @return true if a Yukon-II NIC is present and the status was written, false otherwise
  */
 bool network_get_debug_status(network_debug_status_t* out_status);
+
+/**
+ * @brief Retrieve network traffic statistics.
+ * @param out_traffic Pointer to a network_traffic_internal_t struct to receive the statistics
+ */
+void network_get_traffic_stats(network_traffic_internal_t* out_traffic);
 
 #endif // KERNEL_NETWORK_H

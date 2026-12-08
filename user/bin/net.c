@@ -156,6 +156,26 @@ static int set_all_config(const char* ip_text, const char* mask_text, const char
     return 0;
 }
 
+static void record_network_traffic_stats(void)
+{
+	struct network_traffic stats = { 0 };
+	if (net_get_traffic_stats(&stats) != 0)
+	{
+		user_println("net: failed to get traffic statistics");
+		return;
+	}
+
+	user_print("Traffic statistics:\nPackets sent: ");
+	user_print_dec(stats.tx_packets);
+	user_print("\nPackets received: ");
+	user_print_dec(stats.rx_packets);
+	user_print("\nBytes sent: ");
+	user_print_dec(stats.tx_bytes);
+	user_print("\nBytes received: ");
+	user_print_dec(stats.rx_bytes);
+	user_putc('\n');
+}
+
 /**
  * @brief The main entry point of the net command.
  * @param argc The argument count.
@@ -173,6 +193,12 @@ int main(const int argc, char** argv)
     {
         return set_config(argv[2], argv[3]);
     }
+
+	if (argc == 2 && user_streq(argv[1], "traffic"))
+	{
+		record_network_traffic_stats();
+		return 0;
+	}
 
     if (argc > 2 || (argc == 2 && !user_streq(argv[1], "status")))
     {

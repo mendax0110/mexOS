@@ -81,6 +81,7 @@
 #define GM_MIB_CNT_BASE 0x0100
 #define GM_MIB_CNT_END 0x025C
 #define GM_RXF_UC_OK (GM_MIB_CNT_BASE + 0)
+#define GM_TXF_UC_OK (GM_MIB_CNT_BASE + 4)
 #define GM_RXF_BC_OK (GM_MIB_CNT_BASE + 8)
 #define GM_RXE_FIFO_OV (GM_MIB_CNT_BASE + 176)
 
@@ -249,5 +250,11 @@ void yukon2_poll(void);
  * @return true if successful, false otherwise
  */
 bool yukon2_get_debug_status(network_debug_status_t* out_status);
+
+/**
+ * @brief Retrieve network traffic statistics from the Yukon-II network interface.
+ * @param out_traffic Pointer to a structure to store the traffic statistics
+ */
+void yukon2_get_traffic_stats(network_traffic_internal_t* out_traffic);
 
 #endif

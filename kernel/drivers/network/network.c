@@ -218,6 +218,26 @@ void network_poll(void)
     }
 }
 
+void network_get_traffic_stats(network_traffic_internal_t* out_traffic)
+{
+	if (!out_traffic)
+	{
+		return;
+	}
+
+	if (g_nic.present)
+	{
+		out_traffic->rx_bytes = mmio_read32(E1000_REG_GPRC);
+		out_traffic->tx_bytes = mmio_read32(E1000_REG_GPTC);
+		out_traffic->rx_packets = mmio_read32(E1000_REG_GPRC);
+		out_traffic->tx_packets = mmio_read32(E1000_REG_GPTC);
+	}
+	else
+	{
+		yukon2_get_traffic_stats(out_traffic);
+	}
+}
+
 bool network_get_mac_address(uint8_t* out_mac)
 {
     if (!g_nic.present)

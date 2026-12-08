@@ -12,41 +12,77 @@
 
 static yukon2_device_t g_yukon;
 
+/**
+ * @brief Read an 8-bit value from the specified register of the Yukon-II device.
+ * @param reg The register offset to read from.
+ * @return The 8-bit value read from the register.
+ */
 static uint8_t read8(const uint16_t reg)
 {
     return g_yukon.mmio[reg];
 }
 
+/**
+ * @brief Read an 16-bit value from the specified register of the Yukon-II device.
+ * @param reg The register offset to read from.
+ * @return The 16-bit value read from the register.
+ */
 static uint16_t read16(const uint16_t reg)
 {
     return *(volatile uint16_t*)(g_yukon.mmio + reg);
 }
 
+/**
+ * @brief Read a 32-bit value from the specified register of the Yukon-II device.
+ * @param reg The register offset to read from.
+ * @return The 32-bit value read from the register.
+ */
 static uint32_t read32(const uint16_t reg)
 {
     return *(volatile uint32_t*)(g_yukon.mmio + reg);
 }
 
+/**
+ * @brief Write an 8-bit value to the specified register of the Yukon-II device.
+ * @param reg The register offset to write to.
+ * @param value The 8-bit value to write to the register.
+ */
 static void write8(const uint16_t reg, const uint8_t value)
 {
     g_yukon.mmio[reg] = value;
 }
 
+/**
+ * @brief Write a 16-bit value to the specified register of the Yukon-II device.
+ * @param reg The register offset to write to.
+ * @param value The 16-bit value to write to the register.
+ */
 static void write16(const uint16_t reg, const uint16_t value)
 {
     *(volatile uint16_t*)(g_yukon.mmio + reg) = value;
 }
 
+/**
+ * @brief Write a 32-bit value to the specified register of the Yukon-II device.
+ * @param reg The register offset to write to.
+ * @param value The 32-bit value to write to the register.
+ */
 static void write32(const uint16_t reg, const uint32_t value)
 {
     *(volatile uint32_t*)(g_yukon.mmio + reg) = value;
 }
+
 
 static void write_gmac16(const uint16_t reg, const uint16_t value)
 {
     write16(BASE_GMAC_1 + reg, value);
 }
 
+/**
+ * @brief Write a MAC address to the specified register of the Yukon-II device.
+ * @param reg The register offset to write to.
+ * @param address The MAC address to write.
+ */
 static void write_gmac_address(const uint16_t reg, const uint8_t address[6])
 {
     write_gmac16(reg, (uint16_t)(address[0] | ((uint16_t)address[1] << 8)));
@@ -54,6 +90,11 @@ static void write_gmac_address(const uint16_t reg, const uint8_t address[6])
     write_gmac16(reg + 8, (uint16_t)(address[4] | ((uint16_t)address[5] << 8)));
 }
 
+/**
+ * @brief Allocate a page of memory suitable for DMA operations and return its physical address.
+ * @param out_phys The pointer to store the physical address of the allocated page.
+ * @return A pointer to the allocated page in virtual memory, or NULL if allocation fails.
+ */
 static void* alloc_dma_page(uint32_t* out_phys)
 {
     void* page = pmm_alloc_block();
@@ -68,6 +109,10 @@ static void* alloc_dma_page(uint32_t* out_phys)
     return page;
 }
 
+/**
+ * @brief Wait for the SMI (Serial Management Interface) to become idle.
+ * @return true if the SMI is idle, false if a timeout occurred.
+ */
 static bool wait_smi_idle(void)
 {
     uint32_t timeout = 100000;
@@ -78,6 +123,12 @@ static bool wait_smi_idle(void)
     return timeout != 0;
 }
 
+/**
+ * @brief Write a value to the specified PHY register.
+ * @param reg The PHY register offset to write to.
+ * @param value The value to write to the PHY register.
+ * @return true if the write was successful, false otherwise.
+ */
 static bool phy_write(const uint8_t reg, const uint16_t value)
 {
     if (!wait_smi_idle())
@@ -90,6 +141,12 @@ static bool phy_write(const uint8_t reg, const uint16_t value)
     return wait_smi_idle();
 }
 
+/**
+ * @brief Read a value from the specified PHY register.
+ * @param reg The PHY register offset to read from.
+ * @param out_value The pointer to store the value read from the PHY register.
+ * @return true if the read was successful, false otherwise.
+ */
 static bool phy_read(const uint8_t reg, uint16_t* out_value)
 {
     if (!out_value || !wait_smi_idle())
@@ -113,6 +170,9 @@ static bool phy_read(const uint8_t reg, uint16_t* out_value)
     return false;
 }
 
+/**
+ * @brief Clear the MIB counters.
+ */
 static void clear_mib_counters(void)
 {
     const uint16_t phy_address = read16(BASE_GMAC_1 + GM_PHY_ADDR);
@@ -124,6 +184,12 @@ static void clear_mib_counters(void)
     write_gmac16(GM_PHY_ADDR, phy_address);
 }
 
+/**
+ * @brief Initialize the prefetch unit for the specified queue.
+ * @param queue The queue number.
+ * @param ring_phys The physical address of the ring buffer.
+ * @param last_index The index of the last descriptor in the ring.
+ */
 static void prefetch_init(const uint16_t queue, const uint32_t ring_phys, const uint16_t last_index)
 {
     const uint16_t base = (uint16_t)(Y2_B8_PREF_REGS + queue);
@@ -136,6 +202,10 @@ static void prefetch_init(const uint16_t queue, const uint32_t ring_phys, const 
     (void)read32(base + PREF_UNIT_CTRL);
 }
 
+/**
+ * @brief Initialize the queue for the specified queue number.
+ * @param queue The queue number.
+ */
 static void queue_init(const uint16_t queue)
 {
     const uint16_t base = (uint16_t)(B8_Q_REGS + queue);
@@ -145,6 +215,12 @@ static void queue_init(const uint16_t queue)
     write16(base + Q_WM, 0x0600);
 }
 
+/**
+ * @brief Initialize the RAM buffer for the specified queue.
+ * @param queue The queue number.
+ * @param start_kb The starting address of the buffer in kilobytes.
+ * @param size_kb The size of the buffer in kilobytes.
+ */
 static void ram_buffer_init(const uint16_t queue, const uint32_t start_kb, const uint32_t size_kb)
 {
     const uint16_t base = (uint16_t)(B16_RAM_REGS + queue);
@@ -162,6 +238,9 @@ static void ram_buffer_init(const uint16_t queue, const uint32_t start_kb, const
     write8(base + RB_CTRL, RB_ENA_OP_MD);
 }
 
+/**
+ * @brief Drain the status ring and process completed descriptors.
+ */
 static void drain_status_ring(void)
 {
     uint16_t rx_to_requeue = 0;
@@ -229,6 +308,10 @@ static void drain_status_ring(void)
     (void)read32(B0_Y2_SP_LISR);
 }
 
+/**
+ * @brief Interrupt handler for the Yukon-II device.
+ * @param regs Pointer to the CPU registers at the time of the interrupt.
+ */
 static void yukon_irq_handler(struct registers* regs)
 {
     UNUSED(regs);
@@ -263,6 +346,10 @@ static void yukon_irq_handler(struct registers* regs)
     (void)read32(B0_Y2_SP_LISR);
 }
 
+/**
+ * @brief Find the Yukon-II device in the PCI bus.
+ * @return A pointer to the found device, or NULL if not found.
+ */
 static struct pci_device* find_yukon_device(void)
 {
     return pci_find_device_by_id(YUKON_VENDOR_ID, YUKON_DEVICE_ID);
@@ -513,6 +600,19 @@ bool yukon2_get_debug_status(network_debug_status_t* out_status)
     (void)phy_read(PHY_MARV_PHY_STAT, &out_status->phy_status);
     out_status->phy_smi_control = read16(BASE_GMAC_1 + GM_SMI_CTRL);
     return true;
+}
+
+void yukon2_get_traffic_stats(network_traffic_internal_t* out_traffic)
+{
+    if (!g_yukon.present || !out_traffic)
+    {
+        return;
+    }
+
+    out_traffic->rx_bytes = read32(BASE_GMAC_1 + GM_RXF_UC_OK);
+    out_traffic->tx_bytes = read32(BASE_GMAC_1 + GM_TXF_UC_OK);
+    out_traffic->rx_packets = read32(BASE_GMAC_1 + GM_RXF_UC_OK);
+    out_traffic->tx_packets = read32(BASE_GMAC_1 + GM_TXF_UC_OK);
 }
 
 bool yukon2_get_mac_address(uint8_t* out_mac)

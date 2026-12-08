@@ -58,5 +58,6 @@
 #define SYS_USB_INFO     51
 #define SYS_NET_INFO     52
 #define SYS_NET_CONFIG   53
+#define SYS_NET_TRAFFIC  54
 
 #endif // SHARED_SYSCALL_NUMBERS_H

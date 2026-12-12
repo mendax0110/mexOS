@@ -23,7 +23,11 @@ typedef struct
 
 static ahci_port_allocs_t port_alloc[32];
 
-
+/**
+ * @brief Check the type of device connected to the AHCI port.
+ * @param port Pointer to the HBA port structure.
+ * @return The device type (AHCI_DEV_NULL, AHCI_DEV_SATA, AHCI_DEV_SATAPI, AHCI_DEV_SEMB, AHCI_DEV_PM).
+ */
 static int ahci_check_type(const struct hba_port* port)
 {
     const uint32_t ssts = port->ssts;
@@ -45,6 +49,10 @@ static int ahci_check_type(const struct hba_port* port)
     }
 }
 
+/**
+ * @brief Stop the command processing for the specified AHCI port.
+ * @param port Pointer to the HBA port structure.
+ */
 static void ahci_stop_cmd(struct hba_port* port)
 {
     port->cmd &= ~AHCI_PORT_CMD_ST;
@@ -64,14 +72,23 @@ static void ahci_stop_cmd(struct hba_port* port)
     }
 }
 
+/**
+ * @brief Start the command processing for the specified AHCI port.
+ * @param port Pointer to the HBA port structure.
+ */
 static void ahci_start_cmd(struct hba_port* port)
 {
-    while (port->cmd & AHCI_PORT_CMD_CR);
+    while (port->cmd & AHCI_PORT_CMD_CR) {}
 
     port->cmd |= AHCI_PORT_CMD_FRE;
     port->cmd |= AHCI_PORT_CMD_ST;
 }
 
+/**
+ * @brief Find a free command slot for the specified AHCI port.
+ * @param port Pointer to the HBA port structure.
+ * @return The index of the free command slot (0-31), or -1 if no free slot is available.
+ */
 static int ahci_find_cmdslot(const struct hba_port* port)
 {
     uint32_t slots = (port->sact | port->ci);
@@ -86,6 +103,10 @@ static int ahci_find_cmdslot(const struct hba_port* port)
     return -1;
 }
 
+/**
+ * @brief Rebase the specified AHCI port by allocating and initializing command list and FIS structures.
+ * @param port Pointer to the HBA port structure.
+ */
 static void ahci_port_rebase(struct hba_port* port)
 {
     ahci_stop_cmd(port);
@@ -114,6 +135,10 @@ static void ahci_port_rebase(struct hba_port* port)
     ahci_start_cmd(port);
 }
 
+/**
+ * @brief Probe the AHCI ports and identify connected devices.
+ * @param abar Pointer to the HBA memory structure.
+ */
 static void ahci_probe_ports(struct hba_mem* abar)
 {
     uint32_t pi = abar->pi;

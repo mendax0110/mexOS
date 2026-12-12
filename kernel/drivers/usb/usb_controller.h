@@ -67,7 +67,7 @@ void usb_controller_shutdown(void);
  * @brief Enumerates the USB controller with the provided interface
  * @param usb_ifc The USB standard abstraction interface to be used for enumeration
  */
-void usb_controller_enumerate(usb_std_abs_ifc_t usb_ifc);
+void usb_controller_enumerate(const usb_std_abs_ifc_t* usb_ifc);
 
 /**
  * @brief Detects changes in the USB bus, such as device connections or disconnections
@@ -96,24 +96,35 @@ bool usb_controller_supports_usb_v1(void);
 bool usb_controller_supports_usb_v2(void);
 
 /**
- * @brief Mounts a USB device on the specified controller and port
+ * @brief Resets a USB port on the specified controller
  * @param controller_index The index of the USB controller
  * @param port_index The index of the USB port
- * @return true if the device was successfully mounted, false otherwise
+ * @return true if the port was successfully reset, false otherwise
  */
-bool usb_controller_mount_device(uint32_t controller_index, uint8_t port_index);
+bool usb_controller_reset_port(uint32_t controller_index, uint8_t port_index);
 
 /**
- * @brief Checks if a USB device is mounted on the specified controller and port
+ * @brief Checks if a USB port is enabled on the specified controller
  * @param controller_index The index of the USB controller
  * @param port_index The index of the USB port
- * @return true if the device is mounted, false otherwise
+ * @return true if the port is enabled, false otherwise
  */
-bool usb_controller_is_mounted(uint32_t controller_index, uint8_t port_index);
+bool usb_controller_is_port_enabled(uint32_t controller_index, uint8_t port_index);
 
 /**
  * @brief Copy read-only controller and connected-port status into a kernel buffer.
  */
 int usb_controller_get_info(struct usb_system_info* out_info);
+
+/**
+ * @brief Get the status of a specific USB port on a controller
+ * @param controller_index The index of the USB controller
+ * @param port_index The index of the USB port
+ * @param connected Pointer to store whether a device is connected
+ * @param enabled Pointer to store whether the port is enabled
+ * @param low_speed Pointer to store whether the connected device is low-speed
+ * @return true if the status was successfully retrieved, false otherwise
+ */
+bool usb_controller_get_port_status(uint32_t controller_index, uint8_t port_index, bool* connected, bool* enabled, bool* low_speed);
 
 #endif // KERNEL_USB_CONTROLLER_H

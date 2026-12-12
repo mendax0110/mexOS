@@ -4,6 +4,7 @@
 #include "types.h"
 
 #define USB_INFO_MAX_CONTROLLERS 8
+#define USB_INFO_MAX_DEVICES 32
 
 #define USB_CONTROLLER_UHCI 1
 #define USB_CONTROLLER_EHCI 2

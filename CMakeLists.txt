@@ -258,6 +258,7 @@ set(KERNEL_SOURCES
         kernel/drivers/network/network.c
         kernel/drivers/network/yukon2.c
         kernel/drivers/usb/usb.c
+        kernel/drivers/usb/usb_device.c
         kernel/drivers/usb/usb_controller.c
         kernel/drivers/usb/uhci.c
         kernel/drivers/usb/usb_transfer.c

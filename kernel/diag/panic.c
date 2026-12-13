@@ -4,6 +4,7 @@
 #include "sched/sched.h"
 #include "include/bitops.h"
 #include "../../shared/asm.h"
+#include "drivers/char/rtc.h"
 #include "drivers/char/serial.h"
 #include "lib/debug_utils.h"
 #include "mm/alloc_track.h"
@@ -17,6 +18,10 @@ static int panic_vga_row = 0;
 static int panic_vga_col = 0;
 static uint8_t panic_current_attr = 0x0F;
 
+/**
+ * @brief Helper to clear VGA before printing messages
+ * @param attr The VGA text attribute to clear
+ */
 static void panic_vga_clear(const uint8_t attr)
 {
     volatile uint16_t* vga = PANIC_VGA_MEMORY;
@@ -30,6 +35,10 @@ static void panic_vga_clear(const uint8_t attr)
     panic_vga_col = 0;
 }
 
+/**
+ * @brief Helper to scroll VGA message
+ * @param attr The VGA text attribute to scroll
+ */
 static void panic_vga_scroll(const uint8_t attr)
 {
     volatile uint16_t* vga = PANIC_VGA_MEMORY;
@@ -50,6 +59,11 @@ static void panic_vga_scroll(const uint8_t attr)
     panic_vga_row = PANIC_VGA_ROWS - 1;
 }
 
+/**
+ * @brief Helper to put a char on the VGA
+ * @param c The char to put
+ * @param attr The VGA text attribute to put the char to
+ */
 static void panic_vga_putc(const char c, const uint8_t attr)
 {
     volatile uint16_t* vga = PANIC_VGA_MEMORY;
@@ -77,11 +91,20 @@ static void panic_vga_putc(const char c, const uint8_t attr)
     }
 }
 
+/**
+ * @brief Helper to set the color in the panic message
+ * @param fg First param
+ * @param bg Second param
+ */
 static void panic_set_color(const uint8_t fg, const uint8_t bg)
 {
     panic_current_attr = (uint8_t)((bg << 4) | (fg & 0x0F));
 }
 
+/**
+ * @brief Helper to write a panic message
+ * @param str The panic message string to print
+ */
 static void panic_write(const char* str)
 {
     // use direct VGA output to avoid potential issues with vterm or console during panic....
@@ -92,6 +115,10 @@ static void panic_write(const char* str)
     }
 }
 
+/**
+ * @brief Helper to write a hexadecimal value
+ * @param value The value in uint32_t form to print as hex
+ */
 static void panic_write_hex(const uint32_t value)
 {
     static const char digits[] = "0123456789ABCDEF";
@@ -109,6 +136,10 @@ static void panic_write_hex(const uint32_t value)
     panic_write(buf);
 }
 
+/**
+ * @brief Helper to print a decimal value
+ * @param value The value to print
+ */
 static void panic_write_dec(uint32_t value)
 {
     char buf[11];
@@ -132,6 +163,9 @@ static void panic_write_dec(uint32_t value)
     panic_write(&buf[i + 1]);
 }
 
+/**
+ * @brief Helper to print all registers
+ */
 static void panic_dump_registers(void)
 {
     uint32_t eax, ebx, ecx, edx;
@@ -171,6 +205,15 @@ static void panic_dump_registers(void)
     panic_write("\n");
 }
 
+/**
+ * @brief Helper to dumpo the current set of allocations in the os
+ * @param index The index of the allocation
+ * @param ptr The ptr from the allocation
+ * @param size The size from the allocation
+ * @param src The source where the allocation came form
+ * @param file The file where the allocation happened
+ * @param line The line where the allocation happened
+ */
 static void get_panic_dump_allocation(const uint32_t index, void* ptr, const size_t size, const alloc_src_t src, const char* file, const int line)
 {
     panic_write("  [");
@@ -194,6 +237,9 @@ static void get_panic_dump_allocation(const uint32_t index, void* ptr, const siz
     panic_write("\n");
 }
 
+/**
+ * @brief Helper to dump all allocation from the live allocation tracker system
+ */
 static void panic_dump_allocations(void)
 {
     const uint32_t live_count = alloc_track_live_count();
@@ -207,6 +253,12 @@ static void panic_dump_allocations(void)
     alloc_track_foreach(get_panic_dump_allocation);
 }
 
+/**
+ * @brief Helper to map a specific address to a symbol from the symbol table
+ * @param addr The address of the the symbol
+ * @param buffer The buffer
+ * @param buffer_size The buffer's size
+ */
 static void map_address_to_symbol(const uint32_t addr, char* buffer, const size_t buffer_size)
 {
     if (!buffer || buffer_size == 0)
@@ -224,6 +276,9 @@ static void map_address_to_symbol(const uint32_t addr, char* buffer, const size_
     buffer[buffer_size - 1] = '\0';
 }
 
+/**
+ * @brief Helper to print the backtrace of the crash
+ */
 static void panic_backtrace(void)
 {
     uint32_t* ebp;
@@ -279,6 +334,10 @@ static void panic_backtrace(void)
     }
 }
 
+/**
+ * @brief Helper to print the given eflag
+ * @param eflags The eflags to print
+ */
 static void panic_dump_eflags(const uint32_t eflags)
 {
     panic_write("EFLAGS: ");
@@ -309,6 +368,10 @@ static void panic_dump_eflags(const uint32_t eflags)
     panic_write("\n");
 }
 
+/**
+ * @brief Helper to print the cr0 reg
+ * @param cr0 The cr0
+ */
 static void panic_dump_cr0(const uint32_t cr0)
 {
     panic_write("CR0: ");
@@ -339,6 +402,9 @@ static void panic_dump_cr0(const uint32_t cr0)
     panic_write("\n");
 }
 
+/**
+ * @brief Helper to dump the memory (free and used blocks)
+ */
 static void panic_dump_memory(void)
 {
     const uint32_t free_blocks = pmm_get_free_block_count();
@@ -358,7 +424,10 @@ static void panic_dump_memory(void)
     panic_write("\n");
 }
 
-static void panic_write_time(void)
+/**
+ * @brief Helper to print the system's uptime
+ */
+static void panic_write_uptime(void)
 {
     const uint32_t seconds = timer_get_seconds();
     const uint32_t minutes = timer_get_minutes();
@@ -373,6 +442,28 @@ static void panic_write_time(void)
     panic_write("s\n");
 }
 
+/**
+ * @brief Helper to write the current date and time
+ */
+static void panic_write_date_time(void)
+{
+	const struct rtc_time date = rtc_get_timestamp();
+
+	panic_write("Date and time: ");
+	panic_write_dec(date.year);
+	panic_write("-");
+	panic_write_dec(date.month);
+	panic_write("-");
+	panic_write_dec(date.day);
+	panic_write(" ");
+	panic_write_dec(date.hour);
+	panic_write(":");
+	panic_write_dec(date.minute);
+	panic_write(":");
+	panic_write_dec(date.second);
+	panic_write("\n");
+}
+
 NORETURN void kernel_panic(const char* msg)
 {
     cli();
@@ -383,7 +474,8 @@ NORETURN void kernel_panic(const char* msg)
     panic_write("\n\n========================================\n");
     panic_write("*** KERNEL PANIC ***\n");
     panic_write("========================================\n");
-    panic_write_time();
+	panic_write_date_time();
+    panic_write_uptime();
     panic_write("Error: ");
     panic_write(msg);
     panic_write("\n\n");

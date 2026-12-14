@@ -11,6 +11,9 @@
 
 #define USB_CONTROLLER_PORT_STATUS_AVAILABLE (1u << 0)
 
+#define USB_EDIT_RESET 1
+#define USB_EDIT_EJECT 2
+
 /**
  * @brief Represents information about a USB controller \struct usb_controller_info
  */

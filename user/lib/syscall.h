@@ -569,6 +569,18 @@ static inline int usb_get_info(struct usb_system_info* info)
 }
 
 /**
+ * @brief Perform an operation on a USB controller port
+ * @param operation The reset or eject operation
+ * @param controller The Controller index
+ * @param port The port index
+ * @return 0 on success, -1 otherwise
+ */
+static inline int usb_do_edit(const uint32_t operation, const uint32_t controller, const uint32_t port)
+{
+	return syscall3(SYS_USB_EDIT, operation, controller, port);
+}
+
+/**
  * @brief Read network interface status and IPv4 configuration.
  * @param info Destination structure for network information
  * @return 0 on success, or -1 on failure
@@ -711,6 +723,36 @@ static inline int munmap(void* address, const size_t size)
 static inline int get_display_info(struct vesa_mode_info* info)
 {
     return syscall1(SYS_MMAP, (int)info);
+}
+
+/**
+ * @brief Write a character to console
+ * @param c The char to write
+ * @return 0 on success, -1 otherwise
+ */
+static inline int serial_write_char(const char c)
+{
+	return syscall1(SYS_SERIAL_WRITE, (int)c);
+}
+
+/**
+ * @brief Read a character to console
+ * @param out The char to read
+ * @return 0 on success, -1 otherwise
+ */
+static inline int serial_read_char(unsigned char* out)
+{
+	return syscall1(SYS_SERIAL_READ, (int)out);
+}
+
+/**
+ * @brief Poll a char
+ * @param out The char to poll
+ * @return 0 on success, -1 otherwise
+ */
+static inline int serial_poll_char(unsigned char* out)
+{
+	return syscall1(SYS_SERIAL_POLL, (int)out);
 }
 
 #endif

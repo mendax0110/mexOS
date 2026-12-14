@@ -283,4 +283,91 @@ static inline const char* user_get_directory_path(void)
     return cwd;
 }
 
+/**
+ * @brief Read the written text from console
+ * @param buffer The buffer to store
+ * @param size The size of the text
+ * @return 0 on success, -1 otherwise
+ */
+static inline int user_read_line(char* buffer, size_t size)
+{
+	if (!buffer || size < 2)
+	{
+		return -1;
+	}
+
+	size_t i = 0;
+
+	while (i < size - 1)
+	{
+		char c;
+		const int result = read(STDERR_FILENO, &c, 1);
+		if (result <= 0)
+		{
+			return result == 0 ? (int)i : -1;
+		}
+
+		if (c == '\n' || c == '\r')
+		{
+			break;
+		}
+
+		buffer[i++] = c;
+	}
+
+	buffer[i] = '\0';
+	return (int)i;
+}
+
+/**
+ * @brief Write's a character over the serial console
+ * @param c The char to write
+ * @return 0 on success, -1 otherwise
+ */
+static inline int user_serial_write_char(const char c)
+{
+	return serial_write_char(c);
+}
+
+/**
+ * @brief Reads a character from the serial connection
+ * @return 0 on success, false otherwise
+ */
+static inline int user_serial_read_char(void)
+{
+	unsigned char c = 0;
+
+	if (serial_read_char(&c) != 0)
+	{
+		return -1;
+	}
+
+	return c;
+}
+
+/**
+ * @brief Attemtps to read a character without blocking
+ * @param out The Destination for the received char
+ * @return 0 on success, -1 otherwise
+ */
+static inline int user_serial_try_read_char(unsigned char* out)
+{
+	if (!out)
+	{
+		return -1;
+	}
+
+	return serial_poll_char(out);
+}
+
+/**
+ * @brief Checks if serial connection got any new data
+ * @return true if there is new data, false otherwise
+ */
+static inline bool user_serial_has_data(void)
+{
+	// TODO AdrGos00: A separate availability-only syscall would be needed.
+	return false;
+}
+
 #endif

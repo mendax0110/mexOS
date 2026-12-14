@@ -7,11 +7,20 @@ static char serial_buffer[SERIAL_BUFFER_SIZE];
 static uint32_t serial_buf_pos = 0;
 static bool serial_available = false;
 
+/**
+ * @brief Inline asm helper for serial input
+ * @param port The port for the output
+ * @param value The value to print
+ */
 static void serial_out(uint16_t port, uint8_t value)
 {
     ASM_V("outb %0, %1" : : "a"(value), "Nd"(port));
 }
 
+/**
+ * @brief Inline asm helper for serial input
+ * @param port The port for the input
+ */
 static uint8_t serial_in(uint16_t port)
 {
     uint8_t ret;
@@ -45,6 +54,9 @@ bool serial_init(void)
     return true;
 }
 
+/**
+ * @brief Helper to flush the serial buffer
+ */
 static void serial_flush_buffer(void)
 {
     if (!serial_available)

@@ -40,7 +40,8 @@
     X(settings, "/bin/settings") \
     X(usertests, "/bin/usertests") \
     X(usbinfo, "/bin/usbinfo") \
-    X(net, "/bin/net")
+    X(net, "/bin/net") \
+    X(serial, "/bin/serial")
 
 /**
  * @brief Helper Macro to create the symbol start

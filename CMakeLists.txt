@@ -179,6 +179,7 @@ add_user_program(user_settings settings user/bin/settings.c)
 add_user_program(user_taskman taskman user/bin/taskman.c)
 add_user_program(user_usbinfo usbinfo user/bin/usbinfo.c)
 add_user_program(user_net net user/bin/net.c)
+add_user_program(user_serial serial user/bin/serial.c)
 add_user_program(user_usertests usertests
         user/bin/usertests.c
         user/lib/tests/test_framework.c

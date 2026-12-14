@@ -30,6 +30,7 @@
 #include "../shared/usb_abi.h"
 #include "drivers/usb/usb_controller.h"
 #include "../shared/net_abi.h"
+#include "drivers/char/serial.h"
 #include "drivers/network/network.h"
 
 #define EXEC_MAX_ARGS 16
@@ -38,6 +39,10 @@
 
 static pid_t display_owner = -1;
 
+/**
+ * @brief Helper to the syscall interrupt service routine
+ * @param regs The registers
+ */
 static void syscall_isr(struct registers* regs)
 {
     regs->eax = syscall_handler(regs);
@@ -48,6 +53,12 @@ void syscall_init(void)
     register_interrupt_handler(128, syscall_isr);
 }
 
+/**
+ * @brief Helper to check if a user string is ok
+ * @param str The string to check
+ * @param max_len The maximum length
+ * @return false on failure, true otherwise
+ */
 static bool user_string_ok(const char* str, const size_t max_len)
 {
     if (!str)
@@ -70,6 +81,17 @@ static bool user_string_ok(const char* str, const size_t max_len)
     return false;
 }
 
+/**
+ * @brief Helper to copy the execute arguments
+ * @param path The path
+ * @param user_argv The user arg vector
+ * @param argc The argument count
+ * @param kernel_path The path in the kernel
+ * @param kernel_args The kernel arguments
+ * @param kernel_argv The args vector for the kernel
+ * @param out_argc THe out arg count
+ * @return -1 on failure, 0 otherwise
+ */
 static int copy_exec_args(const char* path, const char* const* user_argv, const int argc,
                           char kernel_path[FS_MAX_PATH],
                           char kernel_args[EXEC_MAX_ARGS][FS_MAX_PATH],
@@ -127,6 +149,14 @@ static int copy_exec_args(const char* path, const char* const* user_argv, const 
     return 0;
 }
 
+/**
+ * @brief Helper to execute a program
+ * @param path THe path to the program
+ * @param argv The args for the program
+ * @param argc The count fir the program
+ * @param regs The registers
+ * @return -1 on failure, 0 otherwise
+ */
 static int do_exec(const char* path, const char* const argv[], const int argc, struct registers* regs)
 {
     if (!path)
@@ -185,6 +215,11 @@ static int do_exec(const char* path, const char* const argv[], const int argc, s
     return 0;
 }
 
+/**
+ * @brief Helper to map framebuffer to user space
+ * @param info The ves mode info
+ * @return 0 on failure, framebuffer otherwise
+ */
 static uint32_t map_framebuffer_to_user(struct vesa_mode_info* info)
 {
     if (!info || info->framebuffer == 0 || info->framebuffer_size == 0)
@@ -233,6 +268,11 @@ static uint32_t map_framebuffer_to_user(struct vesa_mode_info* info)
     return info->framebuffer;
 }
 
+/**
+ * @brief Helper to map anonymous memory to userspace
+ * @param size The size of the memory
+ * @return 0 on failure, virt_base otherwise
+ */
 static uint32_t map_anon_to_user(const uint32_t size)
 {
     struct task* current = sched_get_current();
@@ -290,6 +330,12 @@ static uint32_t map_anon_to_user(const uint32_t size)
     return virt_base;
 }
 
+/**
+ * @brief Helper to unmap anon memory from userspace
+ * @param address The address of the memory
+ * @param size The size of the memory
+ * @return 0 on success, -1 otherwise
+ */
 static int unmap_anon_from_user(const uint32_t address, const uint32_t size)
 {
     if (address < USER_HEAP_BASE || address >= USER_HEAP_LIMIT || size == 0) return -1;
@@ -798,6 +844,21 @@ int syscall_handler(const struct registers* regs)
             memcpy(user_info, &info, sizeof(info));
             return 0;
         }
+		case SYS_USB_EDIT:
+		{
+			const uint32_t operation = arg1;
+			const uint32_t controller = arg2;
+			const uint32_t port = arg3;
+
+			if (port > UINT8_MAX) return -1;
+
+			switch (operation)
+			{
+				case USB_EDIT_RESET: return usb_controller_reset_port(controller, (uint8_t)port) ? 0 : -1;
+				case USB_EDIT_EJECT: return usb_controller_eject_device(controller, (uint8_t)port) ? 0 : -1;
+				default: return -1;
+			}
+		}
         case SYS_NET_INFO:
         {
             struct network_info* user_info =
@@ -939,6 +1000,28 @@ int syscall_handler(const struct registers* regs)
         {
             return unmap_anon_from_user(arg1, arg2);
         }
+		case SYS_SERIAL_WRITE:
+		{
+			if (arg1 > 127) return -1;
+			serial_write((char)arg1);
+			serial_flush();
+			return 0;
+		}
+		case SYS_SERIAL_READ:
+		{
+			unsigned char* out = PTR_FROM_U32_TYPED(unsigned char, arg1);
+			if (!vmm_check_user_ptr(out, sizeof(*out), true)) return -1;
+			*out = serial_read_char();
+			return 0;
+		}
+		case SYS_SERIAL_POLL:
+		{
+			unsigned char* out = PTR_FROM_U32_TYPED(unsigned char, arg1);
+			if (!vmm_check_user_ptr(out, sizeof(*out), true)) return -1;
+			if (!serial_has_data()) return -1;
+			*out = serial_read_char();
+			return 0;
+		}
         default:
             return -1;
     }

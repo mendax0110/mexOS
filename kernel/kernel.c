@@ -14,7 +14,7 @@
 #include "ui/console.h"
 #include "sched/timer.h"
 #include "core/initrd.h"
-#include "core/syscall.h"
+#include "core/syscall/syscall.h"
 #include "drivers/input/keyboard.h"
 #include "core/userland.h"
 #include "lib/log.h"

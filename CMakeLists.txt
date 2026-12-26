@@ -224,7 +224,7 @@ set(KERNEL_SOURCES
         kernel/lib/compiler_rt.c
         kernel/core/rollback.c
         kernel/core/ref.c
-        kernel/core/syscall.c
+        kernel/core/syscall/syscall.c
         kernel/core/pty.c
         kernel/core/power.c
         kernel/core/shm.c

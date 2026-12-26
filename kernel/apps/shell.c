@@ -48,11 +48,13 @@ static void* memtest_ptrs[64];
 
 static void shell_prompt(void)
 {
-    console_set_color(VGA_LIGHT_GREEN, VGA_BLACK);
-    strncpy(temp_buffer, get_current_user()->username, CMD_BUFFER_SIZE - 1);
-    temp_buffer[CMD_BUFFER_SIZE - 1] = '\0';
-    console_write(temp_buffer);
+    const kernel_user_id* user = get_current_user();
+	const char* username = (user && user->username) ? user->username : "guest";
+
+	console_set_color(VGA_LIGHT_GREEN, VGA_BLACK);
+    console_write(username);
     console_write("@mexOS:");
+
     console_set_color(VGA_LIGHT_GREY, VGA_BLACK);
     console_write(fs_get_cwd());
     console_write("$ ");
@@ -288,7 +290,6 @@ static void cmd_help(void)
     console_write("  defrag  - Defragment kernel heap\n");
     console_write("  echo    - Echo arguments\n");
     console_write("  uptime  - Show system uptime\n");
-    console_write("  ver     - Show version info\n");
     console_write("  ls      - List directory contents\n");
     console_write("  cd      - Change directory\n");
     console_write("  pwd     - Print working directory\n");
@@ -1354,22 +1355,24 @@ static void cmd_logout(void)
     }
 
     const kernel_user_map* map = perm_get_active_map();
+	if (!map)
+	{
+		console_write("No active map available\n");
+		return;
+	}
 
-    if (map)
-    {
-        for (uint32_t i = 0; i < map->user_count; i++)
-        {
-            if (map->users[i]->uid == uid->uid)
-            {
-                set_user_id(NULL);
-                set_group_id(NULL);
-                console_write("Logged out user ");
-                console_write(uid->username);
-                console_write("\n");
-                return;
-            }
-        }
-    }
+	for (uint32_t i = 0; i < map->user_count; i++)
+	{
+		if (map->users[i] && map->users[i]->uid == uid->uid)
+		{
+			set_user_id(NULL);
+			set_group_id(NULL);
+			console_write("Logged out user ");
+			console_write(uid->username);
+			console_write("\n");
+			return;
+		}
+	}
 }
 
 static bool require_admin(const char* cmd_name)

@@ -92,21 +92,28 @@
 #define GPC_RST_CLR (1u << 1)
 #define GPC_RST_SET (1u << 0)
 #define GMC_RST_CLR (1u << 1)
+#define GMC_RST_SET (1u << 1)
 #define GMLC_RST_CLR (1u << 1)
 #define GMLC_RST_SET (1u << 0)
 #define GM_GPCR_TX_ENA (1u << 12)
 #define GM_GPCR_RX_ENA (1u << 11)
+#define GM_GPCR_DUP_FULL (1u << 5)
+#define GM_GPCR_SPEED_100 (1u << 3)
 #define GM_GPCR_PROM_ENA (1u << 14)
+#define GM_GPCR_SPEED_1000 (1u << 6)
 #define GM_RXCR_UCF_ENA (1u << 15)
 #define GM_RXCR_MCF_ENA (1u << 14)
 #define GM_RXCR_CRC_DIS (1u << 13)
-#define GM_SMOD_VLAN_ENA (1u << 9)
+#define GM_SMOD_VLAN_ENA (1u << 12)
+#define GM_SMOD_GMII_MODE (1u << 2)
 #define GMF_OPER_ON (1u << 3)
 #define GMF_RX_F_FL_ON (1u << 7)
 #define GMF_RST_CLR (1u << 1)
 #define SC_STAT_CLR_IRQ (1u << 4)
 #define SC_STAT_OP_ON (1u << 3)
-#define SC_STAT_RST_CLR (1u << 1)
+//#define SC_STAT_RST_CLR (1u << 1)
+#define SC_STAT_RST_CLR (1u << 0)
+#define SC_STAT_RST_SET (1u << 1)
 #define TIM_START (1u << 2)
 #define BMU_CLR_IRQ_CHK (1u << 10)
 #define BMU_START (1u << 8)
@@ -126,6 +133,7 @@
 #define HW_OWNER (1u << 7)
 #define OP_ADDR64 0x21
 #define OP_PACKET 0x41
+#define OP_RXADDR 0x64
 #define OP_RXSTAT 0x60
 #define OP_TXINDEXLE 0x68
 #define Y2_IS_STAT_BMU (1u << 30)
@@ -162,6 +170,8 @@
 #define PHY_AN_100_FULL (1u << 8)
 #define PHY_AN_CSMA 1u
 #define RX_TRUNC_ON (1u << 27)
+#define PHY_STAT_LINK (1u << 10)
+#define PHY_STAT_RESOLVED (1u << 11)
 
 /**
  * @brief Yukon LE (List Element) structure for RX/TX descriptors. \struct yukon_le_t
@@ -256,5 +266,21 @@ bool yukon2_get_debug_status(network_debug_status_t* out_status);
  * @param out_traffic Pointer to a structure to store the traffic statistics
  */
 void yukon2_get_traffic_stats(network_traffic_internal_t* out_traffic);
+
+/**
+ * @brief Helper to access phyread in shell NOTE AdrGos: Decide if i really wanna keep this!
+ * @param reg The register
+ * @param out_value The out val
+ * @return true if successful, false otherwise
+ */
+bool yukon2_phy_read(uint8_t reg, uint16_t* out_value);
+
+/**
+ * @brief Helper to access phywrite in shell NOTE AdrGos: Decide if i really wanna keep this!
+ * @param reg The register
+ * @param value The out val
+ * @return true if successful, false otherwise
+ */
+bool yukon2_phy_write(uint8_t reg, uint16_t value);
 
 #endif

@@ -211,6 +211,22 @@ typedef struct network_debug_status
     uint16_t status_consumer;
     uint16_t rx_producer;
     uint16_t gmac_control;
+	uint32_t q_xa1_csr;
+	uint16_t pref_ctrl_r1;
+	uint16_t gmac_rx_ctrl;
+	uint16_t gmac_tx_ctrl;
+	uint16_t gmac_serial;
+	uint16_t phy_ctrl_read;
+	uint16_t phy_anar_read;
+	uint16_t tx_get_index;
+	uint16_t tx_put_index;
+	uint16_t pref_ctrl_xa1;
+	uint8_t rb_ctrl_r1;
+	uint8_t rb_ctrl_xa1;
+	uint32_t rb_wp_r1;
+	uint32_t rb_rp_r1;
+	uint32_t rb_wp_xa1;
+	uint32_t rb_rp_xa1;
 } network_debug_status_t;
 
 /**

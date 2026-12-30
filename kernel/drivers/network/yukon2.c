@@ -11,6 +11,7 @@
 
 
 static yukon2_device_t g_yukon;
+static uint8_t g_phy_addr = 0;
 
 /**
  * @brief Read an 8-bit value from the specified register of the Yukon-II device.
@@ -137,8 +138,12 @@ static bool phy_write(const uint8_t reg, const uint16_t value)
     }
 
     write_gmac16(GM_SMI_DATA, value);
-    write_gmac16(GM_SMI_CTRL, (uint16_t)(((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) | GM_SMI_CT_BUSY);
-    return wait_smi_idle();
+    //write_gmac16(GM_SMI_CTRL, (uint16_t)(((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) | GM_SMI_CT_BUSY);
+    write_gmac16(GM_SMI_CTRL,
+		(uint16_t)(((uint16_t)g_phy_addr << 11) |
+			(((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) |
+			GM_SMI_CT_BUSY));
+	return wait_smi_idle();
 }
 
 /**
@@ -154,7 +159,11 @@ static bool phy_read(const uint8_t reg, uint16_t* out_value)
         return false;
     }
 
-    write_gmac16(GM_SMI_CTRL, (uint16_t)((((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) | GM_SMI_CT_OP_RD));
+    //write_gmac16(GM_SMI_CTRL, (uint16_t)((((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) | GM_SMI_CT_OP_RD));
+	write_gmac16(GM_SMI_CTRL,
+				(uint16_t)(((uint16_t)g_phy_addr << 11) |
+					(((uint16_t)reg << 6) & GM_SMI_CT_REG_A_MSK) |
+					GM_SMI_CT_OP_RD));
 
     uint32_t timeout = 100000;
     do
@@ -206,13 +215,35 @@ static void prefetch_init(const uint16_t queue, const uint32_t ring_phys, const 
  * @brief Initialize the queue for the specified queue number.
  * @param queue The queue number.
  */
+//static void queue_init(const uint16_t queue)
+//{
+//    const uint16_t base = (uint16_t)(B8_Q_REGS + queue);
+//
+//	write32(base + Q_CSR, BMU_CLR_RESET);
+//	while (read32(base + Q_CSR) & BMU_OP_ON)
+//	{
+//		io_wait();
+//	}
+//
+//    //write32(base + Q_CSR, BMU_CLR_RESET);
+//    write32(base + Q_CSR, BMU_FIFO_ENA | BMU_OP_ON | BMU_FIFO_OP_ON);
+//    write32(base + Q_CSR, read32(base + Q_CSR) | BMU_START);
+//    write16(base + Q_WM, 0x0600);
+//}
 static void queue_init(const uint16_t queue)
 {
-    const uint16_t base = (uint16_t)(B8_Q_REGS + queue);
-    write32(base + Q_CSR, BMU_CLR_RESET);
-    write32(base + Q_CSR, BMU_START | BMU_FIFO_ENA | BMU_OP_ON | BMU_CLR_IRQ_CHK);
-    write32(base + Q_CSR, BMU_FIFO_OP_ON);
-    write16(base + Q_WM, 0x0600);
+	const uint16_t base = (uint16_t)(B8_Q_REGS + queue);
+
+	write32(base + Q_CSR, BMU_CLR_RESET);
+	while (read32(base + Q_CSR) & BMU_OP_ON)
+	{
+		io_wait();
+	}
+
+	write32(base + Q_CSR, BMU_FIFO_ENA);
+	write32(base + Q_CSR, BMU_OP_ON);
+	write16(base + Q_WM, 0x0040);
+	write32(base + Q_CSR, BMU_START);
 }
 
 /**
@@ -223,21 +254,23 @@ static void queue_init(const uint16_t queue)
  */
 static void ram_buffer_init(const uint16_t queue, const uint32_t start_kb, const uint32_t size_kb)
 {
-    const uint16_t base = (uint16_t)(B16_RAM_REGS + queue);
-    const uint32_t start = start_kb * 128;
-    const uint32_t space = size_kb * 128;
-    write8(base + RB_CTRL, RB_RST_CLR);
-    write32(base + RB_START, start);
-    write32(base + RB_END, start + space - 1);
-    write32(base + RB_WP, start);
-    write32(base + RB_RP, start);
-    if (queue == Q_XA1)
-    {
-        write8(base + RB_CTRL, RB_ENA_STFWD);
-    }
-    write8(base + RB_CTRL, RB_ENA_OP_MD);
-}
+	const uint16_t base = (uint16_t)(B16_RAM_REGS + queue);
+	const uint32_t start = start_kb * 8;
+	const uint32_t space = size_kb * 8;
 
+	write8(base + RB_CTRL, RB_RST_CLR);   /* bring RAM buffer out of reset */
+	write32(base + RB_START, start);
+	write32(base + RB_END, start + space - 1);
+	write32(base + RB_WP, start);
+	write32(base + RB_RP, start);
+
+	uint8_t ctrl = RB_ENA_OP_MD;
+	if (queue == Q_XA1)
+	{
+		ctrl |= RB_ENA_STFWD;
+	}
+	write8(base + RB_CTRL, ctrl);
+}
 /**
  * @brief Drain the status ring and process completed descriptors.
  */
@@ -279,9 +312,10 @@ static void drain_status_ring(void)
             g_yukon.rx_ring[descriptor].address = g_yukon.rx_buffer_phys[slot];
             g_yukon.rx_ring[descriptor].length = YUKON_FRAME_SIZE;
             g_yukon.rx_ring[descriptor].control = 0;
-            g_yukon.rx_ring[descriptor].opcode = OP_PACKET | HW_OWNER;
-            g_yukon.rx_consumer = (uint16_t)((slot + 1) % YUKON_RX_COUNT);
-            g_yukon.rx_producer = (uint16_t)((g_yukon.rx_producer + 1) % YUKON_RX_RING_COUNT);
+            //g_yukon.rx_ring[descriptor].opcode = OP_PACKET | HW_OWNER;
+        	g_yukon.rx_ring[descriptor].opcode = OP_RXADDR | HW_OWNER;
+			g_yukon.rx_consumer = (uint16_t)((slot + 1) % YUKON_RX_COUNT);
+			g_yukon.rx_producer = (uint16_t)((g_yukon.rx_producer + 1) % YUKON_RX_RING_COUNT);
             rx_to_requeue++;
         }
         else if (operation == OP_TXINDEXLE)
@@ -322,6 +356,8 @@ static void yukon_irq_handler(struct registers* regs)
         write32(B0_Y2_SP_ICR, 2);
         return;
     }
+
+	log_info_fmt("Yukon-II IRQ: source=0x%x", source);
 
     if (source & Y2_IS_STAT_BMU)
     {
@@ -400,6 +436,9 @@ bool yukon2_init(void)
         return false;
     }
 
+    g_phy_addr = (uint8_t)((read16(BASE_GMAC_1 + GM_PHY_ADDR) >> 8) & 0x1F);
+    log_info_fmt("Yukon-II PHY address = %u", g_phy_addr);
+
     write8(B2_TST_CTRL1, TST_CFG_WRITE_ON);
     write8(B2_TST_CTRL1, TST_CFG_WRITE_OFF);
 
@@ -407,7 +446,23 @@ bool yukon2_init(void)
     write8(GMAC_LINK_CTRL, GMLC_RST_CLR);
     write8(GPHY_CTRL, GPC_RST_SET);
     write8(GPHY_CTRL, GPC_RST_CLR);
+	write8(GMAC_CTRL, GMC_RST_SET);
     write8(GMAC_CTRL, GMC_RST_CLR);
+
+    /*
+     * GMAC speed/duplex init — EARLY.
+     *
+     * Write only speed/duplex here, while the MAC is still coming out of
+     * reset. Hardware latches these bits but drops PROM_ENA if it is written
+     * before the MAC has seen link. TX_ENA / RX_ENA / PROM_ENA are added
+     * later via read-modify-write after link is confirmed up.
+     */
+    write_gmac16(GM_GP_CTRL, 0);
+    write_gmac16(GM_GP_CTRL, GM_GPCR_DUP_FULL | GM_GPCR_SPEED_100 | GM_GPCR_SPEED_1000);
+    //write_gmac16(GM_GP_CTRL, GM_GPCR_DUP_FULL | GM_GPCR_SPEED_100);
+    (void)read16(BASE_GMAC_1 + GMAC_IRQ_SRC);
+    log_info_fmt("Yukon-II GM_GP_CTRL early  = 0x%x",
+                 read16(BASE_GMAC_1 + GM_GP_CTRL));
 
     for (uint8_t i = 0; i < sizeof(g_yukon.mac); i++)
     {
@@ -424,19 +479,23 @@ bool yukon2_init(void)
     write_gmac_address(GM_SRC_ADDR_2L, g_yukon.mac);
 
     write8(GMAC_IRQ_SRC, 0xFF);
-    write8(GMAC_IRQ_MSK, 0x0A);
-    write_gmac16(GM_TX_CTRL, 4u << 10);
-    // Promiscuous receive requires clearing both hardware address filters.
-    write_gmac16(GM_RX_CTRL, GM_RXCR_CRC_DIS);
+    write8(GMAC_IRQ_MSK, 0);
+
+    write_gmac16(GM_TX_CTRL, 0);
+    write_gmac16(GM_RX_CTRL, GM_RXCR_UCF_ENA | GM_RXCR_MCF_ENA | GM_RXCR_CRC_DIS);
     write_gmac16(GM_TX_FLOW_CTRL, 0xFFFF);
-    write_gmac16(GM_SERIAL_MODE, GM_SMOD_VLAN_ENA | 0x18);
+    //write_gmac16(GM_SERIAL_MODE, GM_SMOD_VLAN_ENA);
+    write_gmac16(GM_SERIAL_MODE, GM_SMOD_VLAN_ENA | GM_SMOD_GMII_MODE);
+
     write8(RX_GMF_CTRL_T, GMF_RST_CLR);
-    write32(RX_GMF_CTRL_T, GMF_OPER_ON | GMF_RX_F_FL_ON);
-    write16(RX_GMF_FL_MSK, GMR_FS_ANY_ERR);
+    write32(RX_GMF_CTRL_T, read32(RX_GMF_CTRL_T) | GMF_OPER_ON | GMF_RX_F_FL_ON);
+    //write16(RX_GMF_FL_MSK, GMR_FS_ANY_ERR);
+    write16(RX_GMF_FL_MSK, 0);
     write16(RX_GMF_FL_THR, 0x000B);
-    write16(RX_GMF_TR_THR, 378);
-    write8(TX_GMF_CTRL_T, GMF_RST_CLR);
-    write16(TX_GMF_CTRL_T, GMF_OPER_ON);
+    //write16(RX_GMF_TR_THR, 378);
+	write16(RX_GMF_TR_THR, 0x05EE);   /* 1518 bytes — standard MTU */
+	write8(TX_GMF_CTRL_T, GMF_RST_CLR);
+    write32(TX_GMF_CTRL_T, read32(TX_GMF_CTRL_T) | GMF_OPER_ON);
 
     for (uint8_t i = 0; i < 4; i++)
     {
@@ -449,6 +508,27 @@ bool yukon2_init(void)
         log_error("Yukon-II PHY management timed out during autonegotiation setup");
         return false;
     }
+
+	log_info_fmt("Yukon-II entering PHY poll loop");
+    uint16_t phy_stat = 0;
+    for (int attempt = 0; attempt < 50; attempt++)
+    {
+        if (phy_read(PHY_MARV_PHY_STAT, &phy_stat) &&
+            (phy_stat & PHY_STAT_LINK) &&
+            (phy_stat & PHY_STAT_RESOLVED))
+        {
+            break;
+        }
+        for (int i = 0; i < 50000; i++)
+        {
+            io_wait();
+        }
+    }
+	log_info_fmt("Yukon-II PHY poll loop done");
+    log_info_fmt("Yukon-II PHY status=0x%x link=%u an=%u",
+                 phy_stat,
+                 !!(phy_stat & PHY_STAT_LINK),
+                 !!(phy_stat & PHY_STAT_RESOLVED));
 
     clear_mib_counters();
 
@@ -499,36 +579,61 @@ bool yukon2_init(void)
         }
     }
 
-    g_yukon.tx_ring[0].address = 0;
-    g_yukon.tx_ring[0].opcode = OP_ADDR64 | HW_OWNER;
-    g_yukon.tx_producer = 1;
-    g_yukon.tx_consumer = 1;
+    //g_yukon.tx_ring[0].address = 0;
+    //g_yukon.tx_ring[0].opcode = OP_ADDR64 | HW_OWNER;
+    //g_yukon.tx_producer = 1;
+    //g_yukon.tx_consumer = 1;
+	g_yukon.tx_ring[0].address = g_yukon.tx_ring_phys;
+	g_yukon.tx_ring[0].length = YUKON_TX_COUNT - 1;
+	g_yukon.tx_ring[0].opcode = OP_ADDR64 | HW_OWNER;
+	g_yukon.tx_producer = 1;
+	g_yukon.tx_consumer = 1;
 
-    const uint32_t ram_kb = (uint32_t)read8(B2_E_0) * 4;
+	log_info_fmt("B2_E_0 = 0x%x", read8(B2_E_0));
+    //const uint32_t ram_kb = (uint32_t)read8(B2_E_0) * 4;
+	const uint32_t ram_kb = 64;
     if (ram_kb)
     {
         const uint32_t rx_kb = ram_kb < 16 ? ram_kb / 2 : 8 + (2 * (ram_kb - 16)) / 3;
         ram_buffer_init(Q_R1, 0, rx_kb);
+		log_info_fmt("RAM Q%d: start=%u end=%u", Q_R1, read32(B16_RAM_REGS + Q_R1 + RB_START), read32(B16_RAM_REGS + Q_R1 + RB_END));
         ram_buffer_init(Q_XA1, rx_kb, ram_kb - rx_kb);
+		log_info_fmt("RAM Q%d: start=%u end=%u", Q_XA1, read32(B16_RAM_REGS + Q_XA1 + RB_START), read32(B16_RAM_REGS + Q_XA1 + RB_END));
     }
 
     queue_init(Q_R1);
+	log_info_fmt("R1 CSR after init = 0x%x", read32(B8_Q_REGS + Q_R1 + Q_CSR));
     queue_init(Q_XA1);
+	log_info_fmt("XA1 CSR after init = 0x%x", read32(B8_Q_REGS + Q_XA1 + Q_CSR));
     prefetch_init(Q_R1, g_yukon.rx_ring_phys, YUKON_RX_RING_COUNT - 1);
     prefetch_init(Q_XA1, g_yukon.tx_ring_phys, YUKON_TX_COUNT - 1);
 
-    g_yukon.rx_consumer = 0;
-    g_yukon.rx_producer = YUKON_RX_COUNT;
-    for (uint16_t i = 0; i < YUKON_RX_COUNT; i++)
-    {
-        g_yukon.rx_ring[i].address = g_yukon.rx_buffer_phys[i];
-        g_yukon.rx_ring[i].length = YUKON_FRAME_SIZE;
-        g_yukon.rx_ring[i].control = 0;
-        g_yukon.rx_ring[i].opcode = OP_PACKET | HW_OWNER;
-    }
+    //g_yukon.rx_consumer = 0;
+    //g_yukon.rx_producer = YUKON_RX_COUNT;
+    //for (uint16_t i = 0; i < YUKON_RX_COUNT; i++)
+    //{
+    //    g_yukon.rx_ring[i].address = g_yukon.rx_buffer_phys[i];
+    //    g_yukon.rx_ring[i].length = YUKON_FRAME_SIZE;
+    //    g_yukon.rx_ring[i].control = 0;
+    //    g_yukon.rx_ring[i].opcode = OP_RXADDR | HW_OWNER;
+    //}
+	g_yukon.rx_ring[0].address = g_yukon.rx_ring_phys;
+	g_yukon.rx_ring[0].length = YUKON_RX_COUNT - 1;
+	g_yukon.rx_ring[0].opcode = OP_ADDR64 | HW_OWNER;
 
-    write32(STAT_CTRL, 1);
+	for (uint16_t i = 1; i < YUKON_RX_COUNT; i++)
+	{
+		g_yukon.rx_ring[i].address = g_yukon.rx_buffer_phys[i - 1];
+		g_yukon.rx_ring[i].length = YUKON_FRAME_SIZE;
+		g_yukon.rx_ring[i].control = 0;
+		g_yukon.rx_ring[i].opcode = OP_RXADDR | HW_OWNER;
+	}
+
+	g_yukon.rx_consumer = 1;
+	g_yukon.rx_producer = 1;
+
     write32(STAT_CTRL, SC_STAT_RST_CLR);
+    write32(STAT_CTRL, SC_STAT_OP_ON);
     write32(STAT_LIST_ADDR_HI, 0);
     write32(STAT_LIST_ADDR_LO, g_yukon.status_ring_phys);
     write16(STAT_LAST_IDX, YUKON_STATUS_COUNT - 1);
@@ -542,24 +647,58 @@ bool yukon2_init(void)
     write8(STAT_TX_TIMER_CTRL, TIM_START);
     write8(STAT_ISR_TIMER_CTRL, TIM_START);
     write8(STAT_LEV_TIMER_CTRL, TIM_START);
-    write32(RX_GMF_CTRL_T, GMF_OPER_ON | GMF_RX_F_FL_ON | RX_TRUNC_ON);
+    write32(RX_GMF_CTRL_T,read32(RX_GMF_CTRL_T) | GMF_OPER_ON | GMF_RX_F_FL_ON | RX_TRUNC_ON);
 
     ASM_V("" ::: "memory");
-    write16((Y2_B8_PREF_REGS + Q_R1 + PREF_UNIT_PUT_IDX), g_yukon.rx_producer);
-    write16((Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_PUT_IDX), g_yukon.tx_producer);
+    //write16((Y2_B8_PREF_REGS + Q_R1 + PREF_UNIT_PUT_IDX), g_yukon.rx_producer);
+	write16((Y2_B8_PREF_REGS + Q_R1 + PREF_UNIT_PUT_IDX), YUKON_RX_COUNT);
+	write16((Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_PUT_IDX), g_yukon.tx_producer);
 
     g_yukon.irq_line = dev->interrupt_line;
     register_interrupt_handler((uint8_t)(PIC1_VECTOR_OFFSET + g_yukon.irq_line), yukon_irq_handler);
 
-    // Keep device interrupts masked until status-ring servicing is stable.
-    write32(B0_IMSK, 0);
-    write_gmac16(GM_GP_CTRL, GM_GPCR_PROM_ENA | GM_GPCR_TX_ENA | GM_GPCR_RX_ENA);
+    {
+	    uint16_t port = PIC1_DATA;
+    	uint16_t irq = g_yukon.irq_line;
+    	if (irq >= 8)
+    	{
+			port = PIC2_DATA;
+			irq -= 8;
+    	}
+    	const uint8_t mask = inb(port) &~((uint8_t)(1 << irq));
+    	outb(port, mask);
+    }
+
+    /* Keep device interrupts masked until status-ring servicing is stable. */
+    //write32(B0_IMSK, 0);
+	write32(B0_IMSK, Y2_IS_BASE | Y2_IS_PORT_1); // TODO adrgos maybe undo this
+
+    /*
+     * GMAC TX/RX/promiscuous enable — LATE, after link is confirmed up.
+     * Read-modify-write so the speed/duplex bits set earlier are preserved.
+     */
+    {
+        uint16_t gmac = read16(BASE_GMAC_1 + GM_GP_CTRL);
+        gmac |= GM_GPCR_TX_ENA | GM_GPCR_RX_ENA | GM_GPCR_PROM_ENA;
+        write_gmac16(GM_GP_CTRL, gmac);
+        (void)read16(BASE_GMAC_1 + GMAC_IRQ_SRC);
+        log_info_fmt("Yukon-II GM_GP_CTRL late   = 0x%x",read16(BASE_GMAC_1 + GM_GP_CTRL));
+    }
 
     g_yukon.present = true;
-    log_info_fmt("Yukon-II 88E8038 initialized with interrupts masked: mmio=0x%x irq=%d mac=%x:%x:%x:%x:%x:%x",
+    log_info_fmt("Yukon-II 88E8038 initialized: mmio=0x%x irq=%d mac=%x:%x:%x:%x:%x:%x",
                  mmio_phys, g_yukon.irq_line,
                  g_yukon.mac[0], g_yukon.mac[1], g_yukon.mac[2],
                  g_yukon.mac[3], g_yukon.mac[4], g_yukon.mac[5]);
+
+	//uint16_t bmcr = 0;
+	//if (phy_read(PHY_CTRL, &bmcr))
+	//{
+	//	bmcr |= (1u << 14);   /* BMCR_LOOPBACK = enable */
+	//	phy_write(PHY_CTRL, bmcr);
+	//	log_info_fmt("Yukon-II: PHY loopback enabled, BMCR=0x%x", bmcr);
+	//}
+
     return true;
 }
 
@@ -597,6 +736,22 @@ bool yukon2_get_debug_status(network_debug_status_t* out_status)
     out_status->mac_rx_unicast_count = read32(BASE_GMAC_1 + GM_RXF_UC_OK);
     out_status->mac_rx_broadcast_count = read32(BASE_GMAC_1 + GM_RXF_BC_OK);
     out_status->mac_rx_fifo_overflow_count = read32(BASE_GMAC_1 + GM_RXE_FIFO_OV);
+	out_status->q_xa1_csr = read32((uint16_t)(B8_Q_REGS + Q_XA1 + Q_CSR));
+	out_status->pref_ctrl_r1 = read16((uint16_t)(Y2_B8_PREF_REGS + Q_R1 + PREF_UNIT_CTRL));
+	out_status->tx_get_index = read16((uint16_t)(Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_GET_IDX));
+	out_status->tx_put_index = read16((uint16_t)(Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_PUT_IDX));
+	out_status->pref_ctrl_xa1 = read16((uint16_t)(Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_CTRL));
+	out_status->rb_ctrl_r1 = read8(B16_RAM_REGS + Q_R1 + RB_CTRL);
+	out_status->rb_ctrl_xa1 = read8(B16_RAM_REGS + Q_XA1 + RB_CTRL);
+	out_status->rb_wp_r1 = read32(B16_RAM_REGS + Q_R1 + RB_WP);
+	out_status->rb_rp_r1 = read32(B16_RAM_REGS + Q_R1 + RB_RP);
+	out_status->rb_wp_xa1 = read32(B16_RAM_REGS + Q_XA1 + RB_WP);
+	out_status->rb_rp_xa1 = read32(B16_RAM_REGS + Q_XA1 + RB_RP);
+	out_status->gmac_rx_ctrl = read16(BASE_GMAC_1 + GM_RX_CTRL);
+	out_status->gmac_tx_ctrl = read16(BASE_GMAC_1 + GM_TX_CTRL);
+	out_status->gmac_serial = read16(BASE_GMAC_1 + GM_SERIAL_MODE);
+	(void)phy_read(PHY_CTRL, &out_status->phy_ctrl_read);
+	(void)phy_read(PHY_AN_ADV, &out_status->phy_anar_read);
     (void)phy_read(PHY_MARV_PHY_STAT, &out_status->phy_status);
     out_status->phy_smi_control = read16(BASE_GMAC_1 + GM_SMI_CTRL);
     return true;
@@ -644,7 +799,8 @@ bool yukon2_send(const uint8_t* data, size_t length)
     memcpy(g_yukon.tx_buffers[slot], data, length);
     g_yukon.tx_ring[slot].address = g_yukon.tx_buffer_phys[slot];
     g_yukon.tx_ring[slot].length = (uint16_t)length;
-    g_yukon.tx_ring[slot].control = 1u << 7;
+    //g_yukon.tx_ring[slot].control = 1u << 7;
+    g_yukon.tx_ring[slot].control = 0; // todo adrgos maybe undo this and use above
     g_yukon.tx_ring[slot].opcode = OP_PACKET | HW_OWNER;
     g_yukon.tx_producer = next;
     g_yukon.debug.tx_submit_count++;
@@ -652,4 +808,14 @@ bool yukon2_send(const uint8_t* data, size_t length)
     ASM_V("" ::: "memory");
     write16((Y2_B8_PREF_REGS + Q_XA1 + PREF_UNIT_PUT_IDX), g_yukon.tx_producer);
     return true;
+}
+
+bool yukon2_phy_read(const uint8_t reg, uint16_t* out_value)
+{
+	return phy_read(reg, out_value);
+}
+
+bool yukon2_phy_write(const uint8_t reg, const uint16_t value)
+{
+	return phy_write(reg, value);
 }

@@ -29,6 +29,7 @@
 #include "drivers/storage/ata.h"
 #include "drivers/video/vesa.h"
 #include "drivers/network/network.h"
+#include "drivers/network/yukon2.h"
 #include "drivers/usb/usb_controller.h"
 #include "perm/perm.h"
 
@@ -1457,7 +1458,7 @@ static void cmd_test(const int argc, char* argv[])
             console_write(registry[i].description);
             console_write(" (");
 
-            itoa(suite->count, buffer, 10);
+            itoa((int)suite->count, buffer, 10);
             console_write(buffer);
             console_write(" tests)\n");
 
@@ -1465,7 +1466,7 @@ static void cmd_test(const int argc, char* argv[])
         }
 
         console_write("\nTotal: ");
-        itoa(total_tests, buffer, 10);
+        itoa((int)total_tests, buffer, 10);
         console_write(buffer);
         console_write(" unit tests\n");
         return;
@@ -1570,6 +1571,111 @@ static bool cmd_net_parse_ipv4(const char* text, uint32_t* address)
     return true;
 }
 
+static void cmd_net_loopback(void)
+{
+    if (!network_is_present())
+    {
+        console_write("net loopback: no network interface present\n");
+        return;
+    }
+
+    uint16_t bmcr = 0;
+    if (!yukon2_phy_read(0x00, &bmcr))
+    {
+        console_write("net loopback: PHY_CTRL read failed\n");
+        return;
+    }
+
+    const uint16_t saved_bmcr = bmcr;
+
+    bmcr |= (1u << 14);
+    bmcr |= (1u << 8);
+    if (!yukon2_phy_write(0x00, bmcr))
+    {
+        console_write("net loopback: PHY_CTRL write failed\n");
+        return;
+    }
+    console_write("net loopback: PHY loopback enabled (BMCR=0x");
+    console_write_hex(bmcr);
+    console_write(")\n");
+
+    network_debug_status_t before;
+    if (!network_get_debug_status(&before))
+    {
+        console_write("net loopback: debug status read failed\n");
+        yukon2_phy_write(0x00, saved_bmcr);
+        return;
+    }
+
+    /* Build a minimal ethernet frame addressed to broadcast:
+     *   dst MAC = ff:ff:ff:ff:ff:ff
+     *   src MAC = whatever (the driver will fill it, but we don't have
+     *             a get-mac helper in the send path, so put a dummy)
+     *   ethertype = 0x88B5 (Local Experimental, ignored by the stack)
+     *   payload = 64 bytes of 0xAA
+     */
+    uint8_t frame[64];
+    memset(frame, 0xAA, sizeof(frame));
+    memset(frame, 0xFF, 6);                 /* dst = broadcast */
+    frame[6] = 0x02; frame[7] = 0; frame[8] = 0; frame[9] = 0; frame[10] = 0; frame[11] = 0x01;
+    frame[12] = 0x88;                       /* ethertype high */
+    frame[13] = 0xB5;                       /* ethertype low */
+
+    for (int i = 0; i < 5; i++)
+    {
+        if (!network_send(frame, sizeof(frame)))
+        {
+            console_write("net loopback: send failed at iteration ");
+            console_write_dec(i);
+            console_write("\n");
+            break;
+        }
+    }
+
+    for (int i = 0; i < 100; i++)
+    {
+        network_poll();
+        for (int j = 0; j < 1000; j++)
+        {
+            io_wait();
+        }
+    }
+
+    network_debug_status_t after;
+    if (!network_get_debug_status(&after))
+    {
+        console_write("net loopback: debug status read failed\n");
+        yukon2_phy_write(0x00, saved_bmcr);
+        return;
+    }
+
+    console_write("net loopback: results\n");
+    console_write("  TX submitted:  ");
+    console_write_dec(after.tx_submit_count - before.tx_submit_count);
+    console_write("\n  TX completed:  ");
+    console_write_dec(after.tx_complete_count - before.tx_complete_count);
+    console_write("\n  RX status:     ");
+    console_write_dec(after.rx_status_count - before.rx_status_count);
+    console_write("\n  RX valid:      ");
+    console_write_dec(after.rx_valid_count - before.rx_valid_count);
+    console_write("\n  MAC RX uni:    ");
+    console_write_dec(after.mac_rx_unicast_count - before.mac_rx_unicast_count);
+    console_write("\n  MAC RX bcast:  ");
+    console_write_dec(after.mac_rx_broadcast_count - before.mac_rx_broadcast_count);
+    console_write("\n  MAC RX fifo ov:");
+    console_write_dec(after.mac_rx_fifo_overflow_count - before.mac_rx_fifo_overflow_count);
+    console_write("\n");
+
+    if (!yukon2_phy_write(0x00, saved_bmcr))
+    {
+        console_write("net loopback: failed to restore BMCR\n");
+    }
+    else
+    {
+        console_write("net loopback: PHY loopback disabled\n");
+    }
+}
+
 static void cmd_net(const int argc, char** argv)
 {
     if (argc == 2 && strcmp(argv[1], "debug") == 0)
@@ -1640,6 +1746,38 @@ static void cmd_net(const int argc, char** argv)
         console_write_hex(nic.phy_status);
         console_putchar('/');
         console_write_hex(nic.phy_smi_control);
+		console_write("\nRX prefetch CTRL: ");
+		console_write_hex(nic.pref_ctrl_r1);
+		console_write("\nXA1 queue CSR: ");
+		console_write_hex(nic.q_xa1_csr);
+		console_write("\nGM_RX_CTRL / GM_TX_CTRL / GM_SERIAL_MODE: ");
+		console_write_hex(nic.gmac_rx_ctrl);
+		console_putchar('/');
+		console_write_hex(nic.gmac_tx_ctrl);
+		console_putchar('/');
+		console_write_hex(nic.gmac_serial);
+		console_write("\nPHY CTRL readback / ANAR readback: ");
+		console_write_hex(nic.phy_ctrl_read);
+		console_putchar('/');
+		console_write_hex(nic.phy_anar_read);
+		console_write("\nTX prefetch GET / PUT: ");
+		console_write_dec(nic.tx_get_index);
+		console_putchar('/');
+		console_write_dec(nic.tx_put_index);
+		console_write("\nTX prefetch CTRL: ");
+		console_write_hex(nic.pref_ctrl_xa1);
+		console_write("\nRB_CTRL RX / TX: ");
+		console_write_hex(nic.rb_ctrl_r1);
+		console_putchar('/');
+		console_write_hex(nic.rb_ctrl_xa1);
+		console_write("\nRB_WP / RB_RP RX: ");
+		console_write_hex(nic.rb_wp_r1);
+		console_putchar('/');
+		console_write_hex(nic.rb_rp_r1);
+		console_write("\nRB_WP / RB_RP TX: ");
+		console_write_hex(nic.rb_wp_xa1);
+		console_putchar('/');
+		console_write_hex(nic.rb_rp_xa1);
         console_write("\nLast ARP sender/target IP: ");
         console_write_dec((stack.last_arp_sender_ip >> 24) & 0xFF);
         console_putchar('.');
@@ -1659,6 +1797,12 @@ static void cmd_net(const int argc, char** argv)
         console_putchar('\n');
         return;
     }
+
+	if (argc == 2 && strcmp(argv[1], "loopback") == 0)
+	{
+		cmd_net_loopback();
+		return;
+	}
 
     if ((argc == 4 || argc == 5) && strcmp(argv[1], "set") == 0)
     {
@@ -1723,7 +1867,7 @@ static void cmd_net(const int argc, char** argv)
     }
     if (argc > 2 || (argc == 2 && strcmp(argv[1], "status") != 0))
     {
-        console_write("usage: net [status|debug] | net set IP MASK GATEWAY | net set {ip|subnet|gateway} ADDRESS\n");
+		console_write("usage: net [status|debug|loopback] | net set IP MASK GATEWAY | net set {ip|subnet|gateway} ADDRESS\n");
         return;
     }
 

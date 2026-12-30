@@ -2,6 +2,7 @@
 #include "console.h"
 #include "../../shared/string_utils.h"
 #include "../../user/lib/syscall.h"
+#include "apps/shell.h"
 #include "drivers/input/keyboard.h"
 #include "lib/string.h"
 
@@ -144,13 +145,13 @@ static int32_t parse_expression(void)
     int32_t value = parse_term();
     g_expr_ptr = skip_spaces(g_expr_ptr);
 
-    while (*g_expr_ptr == '+' || *g_expr_ptr == '-')
-    {
-        const char op = *g_expr_ptr++;
-        const int32_t rhs = parse_factor();
-        value = (op == '+') ? value + rhs : value - rhs;
-        g_expr_ptr = skip_spaces(g_expr_ptr);
-    }
+	while (*g_expr_ptr == '+' || *g_expr_ptr == '-')
+	{
+		const char op = *g_expr_ptr++;
+		const int32_t rhs = parse_term();
+		value = (op == '+') ? value + rhs : value - rhs;
+		g_expr_ptr = skip_spaces(g_expr_ptr);
+	}
 
     return value;
 }
@@ -217,6 +218,7 @@ void basic_init(void)
     state.running = 0;
     state.jump_pending = 0;
     state.jump_target = 0;
+	state.for_stack_ptr = 0;
     state.error_msg[0] = '\0';
 }
 
@@ -454,6 +456,55 @@ static int32_t execute_next(const char* line)
     return 0;
 }
 
+static int32_t execute_exec(const char *line)
+{
+	const char *p = skip_spaces(line);
+
+	if (*p != '"')
+	{
+		set_error("EXEC requires a quoted command");
+		return -1;
+	}
+
+	p++;
+
+	char command[BASIC_MAX_LINE_LEN];
+	uint32_t i = 0;
+
+	while (*p && *p != '"' && i < BASIC_MAX_LINE_LEN - 1)
+	{
+		command[i++] = *p++;
+	}
+
+	command[i] = '\0';
+
+	if (*p != '"')
+	{
+		set_error("Unterminated EXEC command");
+		return -1;
+	}
+
+	p++;
+
+	p = skip_spaces(p);
+
+	if (*p != '\0')
+	{
+		set_error("Unexpected text after EXEC command");
+		return -1;
+	}
+
+	if (i == 0)
+	{
+		set_error("EXEC command cannot be empty");
+		return -1;
+	}
+
+	execute_command(command);
+
+	return 0;
+}
+
 int32_t basic_execute_line(const char* line)
 {
     if (!line)
@@ -505,6 +556,12 @@ int32_t basic_execute_line(const char* line)
     {
         return execute_next(rest);
     }
+
+	if ((rest = match_keyword(line, "EXEC")) != NULL)
+	{
+		return execute_exec(rest);
+	}
+
     if (match_keyword(line, "END") != NULL)
     {
         state.running = 0;
@@ -592,6 +649,7 @@ void basic_run_program(void)
     state.running = 1;
     state.jump_pending = 0;
     state.jump_target = 0;
+	state.for_stack_ptr = 0;
     
     for (state.pc = 0; state.pc < state.line_count && state.running; state.pc++)
     {
@@ -646,7 +704,7 @@ void basic_interactive_mode(void)
     uint32_t input_pos = 0;
     
     console_write("\nmexOS BASIC Interpreter\n");
-    console_write("Commands: PRINT, LET, IF/THEN, FOR/NEXT, GOTO, END, REM, RUN, LIST, CLEAR\n");
+	console_write("Commands: PRINT, LET, IF/THEN, FOR/NEXT, GOTO, EXEC, END, REM, RUN, LIST, CLEAR\n");
     console_write("Type 'EXIT' to quit\n\n");
     
     while (1)

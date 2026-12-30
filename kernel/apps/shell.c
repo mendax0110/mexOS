@@ -1573,7 +1573,7 @@ static bool cmd_net_parse_ipv4(const char* text, uint32_t* address)
 
 static void cmd_net_loopback(void)
 {
-    if (!network_is_present())
+    if (!network_is_present() || !yukon2_init())
     {
         console_write("net loopback: no network interface present\n");
         return;

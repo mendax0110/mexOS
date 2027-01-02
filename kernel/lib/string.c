@@ -372,3 +372,15 @@ long_t strtol(const char* str, char** endptr, const int base)
     if (endptr) { *endptr = (char*)ptr; }
     return is_negative ? -result : result;
 }
+
+char* strrchr(const char* str, const int c)
+{
+	ASSERT(str != NULL);
+	const char* last = NULL;
+	while (*str)
+	{
+		if (*str == (char)c) { last = str; }
+		str++;
+	}
+	return (char*)last;
+}

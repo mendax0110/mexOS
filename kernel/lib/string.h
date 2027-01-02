@@ -146,4 +146,13 @@ char* itoa(int value, char* str, int base);
  */
 long_t strtol(const char* str, char** endptr, int base);
 
+/**
+ * @brief Find the last occurrence of a character in a string
+ * @param str Pointer to the null-terminated string to search
+ * @param c Character to find
+ * @return Pointer to the last occurrence of the character in the string, or NULL if not
+ * found
+ */
+char* strrchr(const char* str, int c);
+
 #endif

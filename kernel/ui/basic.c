@@ -1,10 +1,11 @@
 #include "basic.h"
 #include "console.h"
 #include "../../shared/string_utils.h"
-#include "../../user/lib/syscall.h"
 #include "apps/shell.h"
 #include "drivers/input/keyboard.h"
+#include "fs/fs.h"
 #include "lib/string.h"
+#include "mm/heap.h"
 
 static basic_state_t state;
 static const char* g_expr_ptr;
@@ -576,7 +577,7 @@ int32_t basic_execute_line(const char* line)
             return -1;
         }
 
-        basic_run_program();
+        basic_run_program(NULL);
         return 0;
     }
     
@@ -644,7 +645,125 @@ int32_t basic_add_line(const uint32_t line_num, const char* line)
     return 0;
 }
 
-void basic_run_program(void)
+basic_file_t* basic_load_program(const char* filename)
+{
+    const int fd = fs_open(filename, FS_OPEN_READ);
+    if (fd < 0)
+    {
+        return NULL;
+    }
+
+	const char* ext = strrchr(filename, '.');
+	if (!ext || (strcmp(ext, ".bas") != 0 && strcmp(ext, ".basic") != 0))
+	{
+		fs_close(fd);
+		return NULL;
+	}
+
+    const uint32_t file_size = fs_get_size(filename);
+    if (file_size == 0 || file_size >= FS_MAX_FILE_SIZE)
+    {
+        fs_close(fd);
+        return NULL;
+    }
+
+    char* buffer = kmalloc(file_size + 1);
+    if (!buffer)
+    {
+        fs_close(fd);
+        return NULL;
+    }
+
+    const int bytes_read = fs_read_fd(fd, buffer, file_size);
+    fs_close(fd);
+
+    if (bytes_read <= 0)
+    {
+        kfree(buffer);
+        return NULL;
+    }
+
+    buffer[bytes_read] = '\0';
+
+    basic_file_t* program = kmalloc(sizeof(basic_file_t));
+    if (!program)
+    {
+        kfree(buffer);
+        return NULL;
+    }
+
+    memset(program, 0, sizeof(basic_file_t));
+
+    char* line = buffer;
+
+    while (*line && program->line_count < BASIC_MAX_PROGRAM_LINES)
+    {
+        char* end = line;
+
+        while (*end && *end != '\n' && *end != '\r')
+        {
+            end++;
+        }
+
+        const char delimiter = *end;
+        *end = '\0';
+
+        while (*line == ' ' || *line == '\t')
+        {
+            line++;
+        }
+
+        if (*line != '\0')
+        {
+            char* number_end = line;
+            uint32_t line_number = 0;
+
+            while (*number_end >= '0' && *number_end <= '9')
+            {
+                line_number = line_number * 10 + (*number_end - '0');
+                number_end++;
+            }
+
+        	if (number_end == line || (*number_end != ' ' && *number_end != '\t'))
+        	{
+        		set_error("Invalid line number in program");
+        		kfree(buffer);
+        		kfree(program);
+        		return NULL;
+        	}
+
+            while (*number_end == ' ' || *number_end == '\t')
+            {
+                number_end++;
+            }
+
+            const uint32_t index = program->line_count;
+
+            program->line_numbers[index] = line_number;
+            strncpy(program->program[index], number_end, BASIC_MAX_LINE_LEN - 1);
+            program->program[index][BASIC_MAX_LINE_LEN - 1] = '\0';
+
+            program->line_count++;
+        }
+
+        if (delimiter == '\0')
+        {
+            break;
+        }
+
+        line = end + 1;
+
+        if (delimiter == '\r' && *line == '\n')
+        {
+            line++;
+        }
+    }
+
+    kfree(buffer);
+    return program;
+}
+
+void basic_run_program(basic_file_t* program)
 {
     state.running = 1;
     state.jump_pending = 0;
@@ -653,10 +772,12 @@ void basic_run_program(void)
     
     for (state.pc = 0; state.pc < state.line_count && state.running; state.pc++)
     {
-        if (basic_execute_line(state.program[state.pc]) < 0)
+    	const char* line = program != NULL ? program->program[state.pc] : state.program[state.pc];
+        if (basic_execute_line(line) < 0)
         {
             console_write("Error at line ");
-            console_write_dec(state.line_numbers[state.pc]);
+        	uint32_t line_num = program != NULL ? program->line_numbers[state.pc] : state.line_numbers[state.pc];
+			console_write_dec(line_num);
             console_write(": ");
             console_write(basic_get_error());
             console_write("\n");
@@ -696,6 +817,40 @@ void basic_clear_program(void)
 {
     state.line_count = 0;
     console_write("Program cleared\n");
+}
+
+void basic_script_mode(const char* filename)
+{
+	basic_file_t* program = basic_load_program(filename);
+
+	if (!program)
+	{
+		console_write("Error: Could not load program from file: ");
+		console_write(filename);
+		console_write("\n");
+
+		console_write("BASIC loader error: ");
+		console_write(basic_get_error());
+		console_write("\n");
+
+		return;
+	}
+
+	basic_init();
+
+	for (uint32_t i = 0; i < program->line_count; i++)
+	{
+		if (basic_add_line(program->line_numbers[i], program->program[i]) < 0)
+		{
+			console_write("Error: Could not add BASIC program line\n");
+			kfree(program);
+			return;
+		}
+	}
+
+	basic_run_program(NULL);
+
+	kfree(program);
 }
 
 void basic_interactive_mode(void)

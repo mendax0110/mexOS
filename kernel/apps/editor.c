@@ -320,7 +320,7 @@ void editor_run_basic(void)
     }
 
     console_write("\n=== Running BASIC Program ===\n");
-    basic_run_program();
+    basic_run_program(NULL);
     console_write("\n=== Program Finished ===\n");
 }
 

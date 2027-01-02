@@ -41,6 +41,16 @@ typedef struct basic_state
 } basic_state_t;
 
 /**
+ * @brief BASIC program structure \struct basic_file_t
+ */
+typedef struct basic_file
+{
+	char program[BASIC_MAX_PROGRAM_LINES][BASIC_MAX_LINE_LEN];
+	uint32_t line_numbers[BASIC_MAX_PROGRAM_LINES];
+	uint32_t line_count;
+} basic_file_t;
+
+/**
  * @brief Initialize BASIC interpreter
  */
 void basic_init(void);
@@ -53,9 +63,16 @@ void basic_init(void);
 int32_t basic_execute_line(const char* line);
 
 /**
+ * @brief Load a BASIC program from a file
+ * @param filename The name of the file to load
+ * @return Pointer to a basic_file_t structure containing the loaded program, or NULL on error
+ */
+basic_file_t* basic_load_program(const char* filename);
+
+/**
  * @brief Run stored BASIC program
  */
-void basic_run_program(void);
+void basic_run_program(basic_file_t* program);
 
 /**
  * @brief List stored program
@@ -79,6 +96,12 @@ int32_t basic_add_line(uint32_t line_num, const char* line);
  * @brief Enter interactive BASIC mode
  */
 void basic_interactive_mode(void);
+
+/**
+ * @brief Enter script mode to execute a BASIC program from a file
+ * @param filename The name of the file containing the BASIC program
+ */
+void basic_script_mode(const char* filename);
 
 /**
  * @brief Get a human-readable description for the last error

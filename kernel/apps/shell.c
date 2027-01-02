@@ -1086,6 +1086,24 @@ static void cmd_basic(void)
     console_write("\nExited BASIC interpreter\n");
 }
 
+static void cmd_basic_script(const int argc, char* argv[])
+{
+	if (argc < 2)
+	{
+		console_write("basic: missing script file operand\n");
+		return;
+	}
+
+	const char* filename = argv[1];
+	if (!fs_exists(filename))
+	{
+		console_write("basic: script file not found\n");
+		return;
+	}
+
+	basic_script_mode(filename);
+}
+
 static void cmd_spawn(const int argc, char* argv[])
 {
     char* spawn_argv[MAX_ARGS];
@@ -1977,6 +1995,7 @@ static void h_tty(const int argc, char** argv) { cmd_tty(argc, argv); }
 static void h_login(const int argc, char** argv) { cmd_login(argc, argv); }
 static void h_test(const int argc, char** argv) { cmd_test(argc, argv); }
 static void h_net(const int argc, char** argv) { cmd_net(argc, argv); }
+static void h_basic_script(const int argc, char** argv) { cmd_basic_script(argc, argv); }
 
 static void h_usb(const int argc, char **argv)
 {
@@ -2099,6 +2118,7 @@ static const cmd_entry_t g_commands[] = {
     { .name = "whoami",     .handler = h_whoami,     .flags = CMD_FLAG_NONE },
     { .name = "login",      .handler = h_login,      .flags = CMD_FLAG_NONE },
     { .name = "logout",     .handler = h_logout,     .flags = CMD_FLAG_NONE },
+    { .name = "basic_script", .handler = h_basic_script, .flags = CMD_FLAG_NONE },
 };
 
 #define CMD_COUNT (sizeof(g_commands) / sizeof(g_commands[0]))
